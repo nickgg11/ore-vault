@@ -31,7 +31,7 @@ final class PacingSession {
 
     /** Why a session ended. The parser reads the id; a session ended by anything but a command may be cut short. */
     enum StopReason {
-        COMMAND, LOGOUT, SERVER_STOP;
+        COMMAND, LOGOUT, SERVER_STOP, TEAM_CHANGE;
 
         String id() {
             return name().toLowerCase(Locale.ROOT);
@@ -76,9 +76,14 @@ final class PacingSession {
         total.resonance += pooledThousandths;
     }
 
+    /** Whether the minute is over at this tick; the caller reads the pool only then. */
+    boolean minuteDue(long tick) {
+        return tick - minuteStart >= TICKS_PER_MINUTE;
+    }
+
     /** The minute's line once 1,200 ticks have passed since the minute began, and the next minute starts from zero. */
     Optional<String> tick(long tick, long poolThousandths, int curveLevel) {
-        if (tick - minuteStart < TICKS_PER_MINUTE) {
+        if (!minuteDue(tick)) {
             return Optional.empty();
         }
         return Optional.of(closeMinute(tick, poolThousandths, curveLevel));

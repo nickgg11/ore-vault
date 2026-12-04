@@ -2722,14 +2722,18 @@ the reset vote's clickable chat line runs for every member (§3.5), and the admi
 The pacing tools are debug subcommands too (S44, E5-S5). `/orevault pacing start [player]` and
 `/orevault pacing stop [player]` run a per-minute readout for one player, held in memory and never saved;
 without a player the caller's own session is meant. Each minute is 1,200 server ticks, and every minute is
-logged, an empty one too, as one `latest.log` line: `pacing minute=<n> player=<uuid> team=<uuid>
+logged, an empty one too, as one `latest.log` line after the `[orevault-debug] ` prefix: `pacing minute=<n> player=<uuid> team=<uuid>
 ticks=<n> blocks=<n> ore=<n> common=<n> uncommon=<n> rare=<n> resonance=<thousandths>
 resonance_pool=<thousandths> curve_level=<n>`. Blocks are the player's hand breaks in the Vault of the team
-the session started in, ore is the classified ore among them, and Resonance is what the player's pickups
+the session started in that reach the drop pipeline, so a creative break or one the tool cannot harvest is not counted,
+and a block placed and mined again is; the timed session mines fresh chunks and places nothing (§4.3). An hour of the
+readout is 72,000 ticks, which on a server below 20 TPS is longer than a wall-clock hour, ore is the classified ore among them, and Resonance is what the player's pickups
 put in the pool after team scaling. The session opens with a `pacing start` line naming the tick and the
 pool, and closes with the last part minute, if any of it passed, then a `pacing stop` line with the totals
-and the reason (`command`, `logout` or `server_stop`). E5-S9's parser (#280) reads these lines and rejects
-a session with a `resonance add` or `team wipe` line inside it. `/orevault team wipe <team>` returns the
+and the reason (`command`, `logout`, `server_stop`, or `team_change` when the player leaves the session's team).
+`curve_level` is always known in these lines, since the curve is published at server start before any command runs. E5-S9's parser (#280) reads these lines and rejects
+a session with a `resonance add`, `team wipe` or `orb spawn` line inside it, since each puts Resonance in the pool or
+takes it out without a break; a refused wipe logs `wipe refused` and changes nothing. `/orevault team wipe <team>` returns the
 pool and `level_reached` to 0 and keeps every Vault and lifecycle field (§11 SavedData Pattern); it refuses a
 team with no data or an unreadable file. `/orevault team dump <team>` ends with the curve's level for the
 pool, `curve_level`, derived and never stored, or `?` before the curve is published.
@@ -3164,7 +3168,7 @@ Use this to track progress. Tick a line only when the work has merged and been s
 - [ ] Vault session state: trips keyed by player UUID, a per-tick guard that ends the trip of a player no longer in a Vault (a death exit fires no dimension-change event), logout ending a trip (§11) — E9-S5 (#309)
 - [ ] Vein index consumers: completion detection, Twin Veins registration, player-placed ore never indexed (§11 Vein Index) — E9-S4 (#308), E9-S36b (#344)
 - [ ] Refund (§4.4): connectivity rule, 3 XP levels a node, 12 a pact, 30 a keystone, outside the Vault only, team told; free undo window; free for 10 minutes after a reset (`free_respec_until`), at most once per 24 hours of server time (`free_respec_opened_at`) — E8a-S6 (#230), E8-S10 (#303), E11-S3 (#284)
-- [x] Pacing tools: `/orevault pacing start|stop`, a per-minute readout of blocks, ore by rarity and pooled Resonance written to `latest.log` and held in memory only; `/orevault team wipe`; `/orevault team dump` ending with the curve's level (§10) — E5-S5 (#275)
+- [ ] Pacing tools: `/orevault pacing start|stop`, a per-minute readout of blocks, ore by rarity and pooled Resonance written to `latest.log` and held in memory only; `/orevault team wipe`; `/orevault team dump` ending with the curve's level (§10) — E5-S5 (#275); built, and ticked once a real `pacing minute=` line is seen in `latest.log`
 - [ ] Pacing log parser and the curve arithmetic check (§4.3) — E5-S9 (#280); the timed session and the ledger are under Release
 - [ ] On-screen Resonance bar while mining, on by default, turned off by the client config `hud.show_resonance_bar` (§8, §10) — E5-S11 (#281) preview, E5-S13 (#288)
 

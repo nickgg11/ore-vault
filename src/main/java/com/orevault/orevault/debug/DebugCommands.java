@@ -166,8 +166,9 @@ public final class DebugCommands {
             String why = OreVaultTeamData.isUnreadable(server, teamId)
                     ? "its file cannot be read; the next real write copies it aside"
                     : "it has no data, so there is nothing to wipe";
-            source.sendFailure(Component.literal(TAG + "team wipe team=" + teamId + " refused: " + why));
-            LOG.info("{}team wipe team={} refused: {}", TAG, teamId, why);
+            // Worded without the token "team wipe": nothing changed, so the pacing parser must not reject on it.
+            source.sendFailure(Component.literal(TAG + "wipe refused team=" + teamId + ": " + why));
+            LOG.info("{}wipe refused team={}: {}", TAG, teamId, why);
             return 0;
         }
         print(source, TeamDump.wiped(teamId, wipe.get().before(), wipe.get().after()));

@@ -19,6 +19,7 @@ public final class ResonanceAward {
     private static final Logger LOG = LoggerFactory.getLogger(ResonanceAward.class);
     private static volatile BooleanSupplier logGains = () -> false;
     private static volatile CollectionObserver collections = (collector, team, pooled) -> { };
+    private static boolean collectionsSet;
 
     /** Told what each pickup put in the pool: the S44 pacing readout (#275), wired by the root. */
     @FunctionalInterface
@@ -42,6 +43,10 @@ public final class ResonanceAward {
      * (ADR 0001). Told after the pool is paid, 0 included, and changes nothing. Called once from the mod constructor.
      */
     public static void observeCollections(CollectionObserver observer) {
+        if (collectionsSet) {
+            throw new IllegalStateException("the collection observer is set once; a second would drop the first");
+        }
+        collectionsSet = true;
         collections = observer;
     }
 

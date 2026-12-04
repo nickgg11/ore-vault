@@ -61,6 +61,7 @@ public final class DropPipeline {
     }
 
     private static volatile HandBreakObserver handBreaks = (player, context) -> { };
+    private static boolean handBreaksSet;
 
     private static final Map<DropStage, List<StageHandler>> STAGES = new EnumMap<>(DropStage.class);
 
@@ -87,6 +88,10 @@ public final class DropPipeline {
      * (ADR 0001); the root package passes it. It reads the context and changes nothing. Called once from the mod constructor.
      */
     public static void observeHandBreaks(HandBreakObserver observer) {
+        if (handBreaksSet) {
+            throw new IllegalStateException("the hand-break observer is set once; a second would drop the first");
+        }
+        handBreaksSet = true;
         handBreaks = observer;
     }
 

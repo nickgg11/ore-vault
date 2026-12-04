@@ -24,7 +24,7 @@ import org.slf4j.LoggerFactory;
  * minute lines go to {@code latest.log} only; a line a minute in chat would be in the way of the session it measures.
  *
  * <p>A session is started and stopped by {@code /orevault pacing}, behind the debug flag, and ends on its own when the
- * player logs out or the server stops, each with its reason in the stop line. Nothing here is saved. Main thread only: the
+ * player logs out, the server stops or the player changes team, each with its reason in the stop line. Nothing here is saved. Main thread only: the
  * break, the pickup, the tick and the commands all run on the server thread.
  */
 public final class PacingReadout {
@@ -100,9 +100,16 @@ public final class PacingReadout {
         }
         MinecraftServer server = event.getServer();
         long tick = server.getTickCount();
-        for (PacingSession session : SESSIONS.values()) {
-            long pool = pool(server, session.team());
-            session.tick(tick, pool, curveLevel(pool)).ifPresent(PacingReadout::log);
+        for (UUID id : List.copyOf(SESSIONS.keySet())) {
+            PacingSession session = SESSIONS.get(id);
+            ServerPlayer player = server.getPlayerList().getPlayer(id);
+            if (player != null && !TeamHelper.teamId(player).equals(session.team())) {
+                // Nothing the player does counts once they leave the session's team; end it rather than log empty minutes.
+                stop(server, id, PacingSession.StopReason.TEAM_CHANGE).forEach(PacingReadout::log);
+            } else if (session.minuteDue(tick)) {
+                long pool = pool(server, session.team());
+                session.tick(tick, pool, curveLevel(pool)).ifPresent(PacingReadout::log);
+            }
         }
     }
 

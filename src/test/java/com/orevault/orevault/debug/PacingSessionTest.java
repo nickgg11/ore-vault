@@ -95,7 +95,7 @@ class PacingSessionTest {
 
     @Test
     void theStopReasonsAreTheParsersTokens() {
-        assertEquals(List.of("command", "logout", "server_stop"),
+        assertEquals(List.of("command", "logout", "server_stop", "team_change"),
                 List.of(PacingSession.StopReason.values()).stream().map(PacingSession.StopReason::id).toList());
     }
 

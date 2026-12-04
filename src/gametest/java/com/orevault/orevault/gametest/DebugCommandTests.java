@@ -409,7 +409,7 @@ final class DebugCommandTests {
 
         String tag = "[orevault-debug] ";
         check(helper, "printed", List.of(
-                tag + "team wipe team=" + team + " refused: it has no data, so there is nothing to wipe",
+                tag + "wipe refused team=" + team + ": it has no data, so there is nothing to wipe",
                 tag + "resonance add team=" + team + " added=15300 (15.3) resonance_pool=15300 (15.3)",
                 tag + "team wipe team=" + team + " was resonance_pool=15300 (15.3) level_reached=0; now resonance_pool=0 "
                         + "level_reached=0 vault_generation=0",

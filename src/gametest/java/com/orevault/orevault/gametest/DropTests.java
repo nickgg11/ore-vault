@@ -320,6 +320,7 @@ final class DropTests {
             check(helper, "a second stop is refused", 0, run(helper, "orevault pacing stop", self));
             clear(vault, coal);
         } finally {
+            run(helper, "orevault pacing stop", self.withSuppressedOutput()); // leaves no session behind if a check threw
             OreVaultServerConfig.ENABLE_DEBUG_COMMANDS.set(false);
             unlist(miner);
         }
