@@ -130,6 +130,29 @@ public final class OreVaultTeamData extends SavedData {
         return fields.resonancePool();
     }
 
+    /**
+     * S44's debug wipe (#275; §11): only a team that already has readable data, through the same dirty-and-save path as any
+     * other write, so the file is rewritten at the next save and never deleted. A team with no data is left without any
+     * (S18), and a team whose file cannot be read is left for {@link #forWrite} to copy aside on its next real write: a
+     * wipe must not be what discards its bytes.
+     *
+     * @return the fields before and after, or empty when nothing was changed for one of those reasons
+     */
+    public static Optional<Wipe> wipeProgress(MinecraftServer server, UUID teamId) {
+        OreVaultTeamData data = server.getDataStorage().get(type(teamId));
+        if (data == null) {
+            return Optional.empty();
+        }
+        TeamFields before = data.fields;
+        data.fields = before.withProgressWiped();
+        data.setDirty();
+        return Optional.of(new Wipe(before, data.fields));
+    }
+
+    /** A wipe's fields before and after, for the reply and the log line. */
+    public record Wipe(TeamFields before, TeamFields after) {
+    }
+
     /** @param gameTime overworld game time, the one clock every saved time uses (ADR 0005 section 1) */
     public void markDisbanded(long gameTime) {
         fields = fields.withDisbandedAt(gameTime);

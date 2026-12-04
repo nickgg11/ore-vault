@@ -112,6 +112,7 @@ public final class GameTests {
     private static final ResourceKey<Consumer<GameTestHelper>> DEBUG_DENSITY_REFUSES = function("debug/density_refuses_a_level_that_is_not_a_vault");
     private static final ResourceKey<Consumer<GameTestHelper>> DEBUG_DENSITY_PLAN = function("debug/density_tallies_what_the_plan_placed");
     private static final ResourceKey<Consumer<GameTestHelper>> DEBUG_TEAM_DUMP = function("debug/team_dump_and_resonance_add");
+    private static final ResourceKey<Consumer<GameTestHelper>> DEBUG_TEAM_WIPE = function("debug/team_wipe_resets_progress_and_keeps_the_vault");
     private static final ResourceKey<Consumer<GameTestHelper>> LIFE_LOGIN = function("vault/login_creates_no_vault");
     private static final ResourceKey<Consumer<GameTestHelper>> LIFE_TICKS = function("vault/created_after_the_first_tick_ticks");
     private static final ResourceKey<Consumer<GameTestHelper>> LIFE_IDEMPOTENT = function("vault/find_or_create_is_idempotent");
@@ -161,6 +162,7 @@ public final class GameTests {
     private static final ResourceKey<Consumer<GameTestHelper>> DROP_NON_MEMBER = function("drop/non_member_pays_and_records_nothing");
     private static final ResourceKey<Consumer<GameTestHelper>> DROP_CANCELLED = function("drop/cancelled_event_and_stone_pay_nothing");
     private static final ResourceKey<Consumer<GameTestHelper>> DROP_XP_HELPER = function("drop/xp_helper_never_lowers_vanilla");
+    private static final ResourceKey<Consumer<GameTestHelper>> DROP_PACING = function("drop/pacing_session_counts_hand_breaks_and_pickups");
     /** The orb tests wait 40 ticks for a pull, longer than {@link #MAX_TICKS}. */
     private static final int ORB_MAX_TICKS = 100;
 
@@ -276,6 +278,7 @@ public final class GameTests {
             registry.register(DEBUG_DENSITY_REFUSES, DebugCommandTests::densityRefusesALevelThatIsNotAVault);
             registry.register(DEBUG_DENSITY_PLAN, DebugCommandTests::densityTalliesWhatThePlanPlaced);
             registry.register(DEBUG_TEAM_DUMP, DebugCommandTests::teamDumpAndResonanceAdd);
+            registry.register(DEBUG_TEAM_WIPE, DebugCommandTests::teamWipeResetsProgressAndKeepsTheVault);
             registry.register(LIFE_LOGIN, VaultLifecycleTests::aLoginCreatesNoVault);
             registry.register(LIFE_TICKS, VaultLifecycleTests::aVaultCreatedAfterTheFirstTickTicks);
             registry.register(LIFE_IDEMPOTENT, VaultLifecycleTests::findOrCreateIsIdempotentAndWritesOnlyTheTypeFile);
@@ -325,6 +328,7 @@ public final class GameTests {
             registry.register(DROP_NON_MEMBER, DropTests::aNonMemberPaysAndRecordsNothing);
             registry.register(DROP_CANCELLED, DropTests::aCancelledEventAndStonePayNothing);
             registry.register(DROP_XP_HELPER, DropTests::theXpHelperNeverLowersVanilla);
+            registry.register(DROP_PACING, DropTests::aPacingSessionCountsHandBreaksAndPickups);
         });
     }
 
@@ -356,7 +360,7 @@ public final class GameTests {
                 FROZEN_IDS, ORE_CLASSES, ORE_FEATURES, ORE_NO_ENTRY, ORE_TWO_RUNS, ORE_PUBLISHED, DEBUG_DENSITY_REFUSES,
                 DEBUG_DENSITY_PLAN, TEAM_DATA_RESONANCE, DEBUG_TEAM_DUMP, ORB_PAYS_NOTHING, ORB_ROUND_TRIP, ORB_ZERO,
                 ORB_DAMAGE, ORB_TYPE, DEBUG_ORB_SPAWN, DROP_HAND, DROP_XP, DROP_MACHINE, DROP_NON_MEMBER, DROP_CANCELLED,
-                DROP_XP_HELPER)) {
+                DROP_XP_HELPER, DEBUG_TEAM_WIPE, DROP_PACING)) {
             event.registerTest(test.identifier(), new FunctionGameTestInstance(test, data(environment, false)));
         }
         for (ResourceKey<Consumer<GameTestHelper>> test : List.of(ORB_NON_MEMBER, ORB_MEMBER, ORB_MERGE)) {
