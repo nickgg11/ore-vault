@@ -18,6 +18,13 @@ import org.slf4j.LoggerFactory;
 public final class ResonanceAward {
     private static final Logger LOG = LoggerFactory.getLogger(ResonanceAward.class);
     private static volatile BooleanSupplier logGains = () -> false;
+    private static volatile CollectionObserver collections = (collector, team, pooled) -> { };
+
+    /** Told what each pickup put in the pool: the S44 pacing readout (#275), wired by the root. */
+    @FunctionalInterface
+    public interface CollectionObserver {
+        void collected(UUID collector, UUID team, long pooledThousandths);
+    }
 
     private ResonanceAward() {
     }
@@ -28,6 +35,14 @@ public final class ResonanceAward {
      */
     public static void logGainsWhen(BooleanSupplier enabled) {
         logGains = enabled;
+    }
+
+    /**
+     * Hands over the S44 pacing readout (#275). An observer, because {@code mining} may not import {@code debug}
+     * (ADR 0001). Told after the pool is paid, 0 included, and changes nothing. Called once from the mod constructor.
+     */
+    public static void observeCollections(CollectionObserver observer) {
+        collections = observer;
     }
 
     /**
@@ -51,6 +66,7 @@ public final class ResonanceAward {
         if (scaled != 0L) {
             OreVaultTeamData.forWrite(server, team).addResonance(scaled);
         }
+        collections.collected(collector.getUUID(), team, scaled);
         if (logGains.getAsBoolean()) {
             LOG.info("{}", new GainLine(team, collector.getUUID(), orbCount, valueThousandths, teamSize, scaled).line());
         }

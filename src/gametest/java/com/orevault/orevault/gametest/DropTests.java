@@ -1,8 +1,11 @@
 package com.orevault.orevault.gametest;
 
 import com.mojang.authlib.GameProfile;
+import com.mojang.brigadier.exceptions.CommandSyntaxException;
+import com.orevault.orevault.config.OreVaultServerConfig;
 import com.orevault.orevault.data.OreVaultTeamData;
 import com.orevault.orevault.mining.DroppedXp;
+import com.orevault.orevault.mining.ResonanceAward;
 import com.orevault.orevault.mining.ResonanceOrbEntity;
 import com.orevault.orevault.vault.VaultDimensions;
 import io.netty.channel.embedded.EmbeddedChannel;
@@ -13,6 +16,8 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
+import net.minecraft.commands.CommandSource;
+import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.network.Connection;
@@ -23,6 +28,7 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.network.CommonListenerCookie;
 import net.minecraft.server.network.ServerGamePacketListenerImpl;
+import net.minecraft.server.permissions.LevelBasedPermissionSet;
 import net.minecraft.server.players.PlayerList;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.ExperienceOrb;
@@ -287,5 +293,76 @@ final class DropTests {
     private static BlockDropsEvent event(ServerLevel level, BlockPos pos, Block block, ServerPlayer breaker) {
         return new BlockDropsEvent(level, pos, block.defaultBlockState(), null, new ArrayList<>(), breaker,
                 new ItemStack(Items.DIAMOND_PICKAXE));
+    }
+
+    /**
+     * S44's per-minute readout (#275) through the real commands, run by the player on themselves. A console names a player,
+     * and a mock player is not in the list a name or selector is looked up in, so that form is a playtest step. A session counts the player's hand
+     * breaks in their own Vault, stone among the blocks and coal among the ore, and what their pickups put in the pool.
+     * The test runs inside one tick, so no minute passes and the stop prints only its totals.
+     */
+    static void aPacingSessionCountsHandBreaksAndPickups(GameTestHelper helper) {
+        UUID id = UUID.randomUUID();
+        ServerLevel vault = vault(helper, id);
+        ServerPlayer miner = listed(vault, id);
+        List<String> lines = new ArrayList<>();
+        CommandSourceStack self = miner.createCommandSourceStack()
+                .withPermission(LevelBasedPermissionSet.OWNER).withSource(recordingTo(lines));
+        OreVaultServerConfig.ENABLE_DEBUG_COMMANDS.set(true);
+        try {
+            check(helper, "start", 1, run(helper, "orevault pacing start", self));
+            BlockPos stone = place(vault, 0, Blocks.STONE);
+            BlockPos coal = place(vault, 8, Blocks.COAL_ORE);
+            check(helper, "stone broken", true, miner.gameMode.destroyBlock(stone));
+            check(helper, "coal broken", true, miner.gameMode.destroyBlock(coal));
+            ResonanceAward.collect(miner, id, 2_000L, 1);
+            check(helper, "stop", 1, run(helper, "orevault pacing stop", self));
+            check(helper, "a second stop is refused", 0, run(helper, "orevault pacing stop", self));
+            clear(vault, coal);
+        } finally {
+            OreVaultServerConfig.ENABLE_DEBUG_COMMANDS.set(false);
+            unlist(miner);
+        }
+        long tick = server(helper).getTickCount();
+        String who = "player=" + id + " team=" + id;
+        check(helper, "lines", List.of(
+                "[orevault-debug] pacing start " + who + " tick=" + tick + " resonance_pool=0 curve_level=0",
+                "[orevault-debug] pacing stop " + who + " reason=command ticks=0 blocks=2 ore=1 common=1 uncommon=0 rare=0 "
+                        + "resonance=2000 resonance_pool=2000 curve_level=0",
+                "[orevault-debug] pacing stop player=" + id + " refused: no session is running"), lines);
+        helper.succeed();
+    }
+
+    private static int run(GameTestHelper helper, String command, CommandSourceStack source) {
+        try {
+            return server(helper).getCommands().getDispatcher().execute(command, source);
+        } catch (CommandSyntaxException e) {
+            helper.fail(Component.literal(command + " did not run: " + e.getMessage()));
+            return 0;
+        }
+    }
+
+    private static CommandSource recordingTo(List<String> lines) {
+        return new CommandSource() {
+            @Override
+            public void sendSystemMessage(Component message) {
+                lines.add(message.getString());
+            }
+
+            @Override
+            public boolean acceptsSuccess() {
+                return true;
+            }
+
+            @Override
+            public boolean acceptsFailure() {
+                return true;
+            }
+
+            @Override
+            public boolean shouldInformAdmins() {
+                return false;
+            }
+        };
     }
 }
