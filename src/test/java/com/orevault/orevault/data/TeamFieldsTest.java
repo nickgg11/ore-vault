@@ -332,4 +332,14 @@ class TeamFieldsTest {
     void markingDisbandedKeepsTheGeneration() {
         assertEquals(new TeamFields(0L, 0, 2, OptionalLong.of(50L)), new TeamFields(0L, 0, 2, OptionalLong.empty()).withDisbandedAt(50L));
     }
+
+    /**
+     * The debug wipe (S44, §11 SavedData Pattern, #275) returns the pool and the level to their defaults together and
+     * keeps every Vault and lifecycle field: a pacing session starts from nothing, in the same Vault.
+     */
+    @Test
+    void wipingProgressResetsThePoolAndLevelAndKeepsTheVaultFields() {
+        assertEquals(new TeamFields(0L, 0, 4, OptionalLong.of(1_728_000L)), FULL.withProgressWiped());
+        assertEquals(TeamFields.DEFAULTS, TeamFields.DEFAULTS.withProgressWiped());
+    }
 }

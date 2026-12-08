@@ -17,6 +17,7 @@ import com.orevault.orevault.core.ore.OreTable;
 import com.orevault.orevault.data.DataPaths;
 import com.orevault.orevault.data.GenSnapshots;
 import com.orevault.orevault.data.OreVaultTeamData;
+import com.orevault.orevault.data.TeamFields;
 import com.orevault.orevault.data.VaultTypeFile;
 import com.orevault.orevault.debug.DensityCommand;
 import com.orevault.orevault.mining.ResonanceOrbEntity;
@@ -124,7 +125,7 @@ final class DebugCommandTests {
         CommandNode<CommandSourceStack> root = dispatcher(helper).getRoot().getChild(OreVault.MOD_ID);
 
         check(helper, "flag off: root for a player", true, root.canUse(player));
-        for (String subcommand : List.of("diag", "break", "vault", "density", "team", "orb")) {
+        for (String subcommand : List.of("diag", "break", "vault", "density", "team", "orb", "pacing")) {
             CommandNode<CommandSourceStack> node = root.getChild(subcommand);
             check(helper, "flag off: " + subcommand + " for a gamemaster", false, node.canUse(gamemaster));
             withDebugCommands(() -> {
@@ -375,10 +376,45 @@ final class DebugCommandTests {
 
         String tag = "[orevault-debug] ";
         check(helper, "printed", List.of(
-                tag + "team " + team + " record=none resonance_pool=0 (0) level_reached=0 vault_generation=0 disbanded_at=none",
+                tag + "team " + team + " record=none resonance_pool=0 (0) level_reached=0 vault_generation=0 disbanded_at=none"
+                        + " curve_level=0",
                 tag + "resonance add team=" + team + " added=12500 (12.5) resonance_pool=12500 (12.5)",
                 tag + "resonance add team=" + team + " added=2800 (2.8) resonance_pool=15300 (15.3)",
-                tag + "team " + team + " record=ok resonance_pool=15300 (15.3) level_reached=0 vault_generation=0 disbanded_at=none"),
+                tag + "team " + team + " record=ok resonance_pool=15300 (15.3) level_reached=0 vault_generation=0 disbanded_at=none"
+                        + " curve_level=0"),
+                lines);
+        helper.succeed();
+    }
+
+    /**
+     * S44's wipe (#275; §11): a team with no file is refused and still has none (S18); a team with a pool and a generation
+     * goes back to a pool of 0 and level 0 and keeps its generation, and the file is rewritten, never removed.
+     */
+    static void teamWipeResetsProgressAndKeepsTheVault(GameTestHelper helper) {
+        MinecraftServer server = helper.getLevel().getServer();
+        UUID team = UUID.randomUUID();
+        List<String> lines = new ArrayList<>();
+        CommandSourceStack source = source(helper, LevelBasedPermissionSet.OWNER).withSource(recordingTo(lines));
+
+        withDebugCommands(() -> {
+            check(helper, "wipe with no file", 0, run(dispatcher(helper), "orevault team wipe " + team, source, helper));
+            check(helper, "no record after a refused wipe", false, OreVaultTeamData.hasRecord(server, team));
+            run(dispatcher(helper), "orevault team resonance add " + team + " 15300", source, helper);
+            check(helper, "wipe", 1, run(dispatcher(helper), "orevault team wipe " + team, source, helper));
+            check(helper, "dump", 1, run(dispatcher(helper), "orevault team dump " + team, source, helper));
+        });
+        server.getDataStorage().saveAndJoin();
+        check(helper, "the file is still there", true, Files.exists(DataPaths.teamFile(server, team)));
+        check(helper, "fields", TeamFields.DEFAULTS, OreVaultTeamData.read(server, team));
+
+        String tag = "[orevault-debug] ";
+        check(helper, "printed", List.of(
+                tag + "wipe refused team=" + team + ": it has no data, so there is nothing to wipe",
+                tag + "resonance add team=" + team + " added=15300 (15.3) resonance_pool=15300 (15.3)",
+                tag + "team wipe team=" + team + " was resonance_pool=15300 (15.3) level_reached=0; now resonance_pool=0 "
+                        + "level_reached=0 vault_generation=0",
+                tag + "team " + team + " record=ok resonance_pool=0 (0) level_reached=0 vault_generation=0 disbanded_at=none"
+                        + " curve_level=0"),
                 lines);
         helper.succeed();
     }

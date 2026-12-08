@@ -54,6 +54,15 @@ public final class DropPipeline {
         void apply(VaultBreak brk, DropOutcome outcome);
     }
 
+    /** Told of each hand break in a Vault once its context is known: the S44 pacing readout (#275), wired by the root. */
+    @FunctionalInterface
+    public interface HandBreakObserver {
+        void broke(ServerPlayer player, BreakContext context);
+    }
+
+    private static volatile HandBreakObserver handBreaks = (player, context) -> { };
+    private static boolean handBreaksSet;
+
     private static final Map<DropStage, List<StageHandler>> STAGES = new EnumMap<>(DropStage.class);
 
     static {
@@ -74,6 +83,18 @@ public final class DropPipeline {
         NeoForge.EVENT_BUS.addListener(EventPriority.LOWEST, false, BlockDropsEvent.class, DropPipeline::onBlockDrops);
     }
 
+    /**
+     * Hands over the S44 pacing readout (#275). An observer, because {@code mining} may not import {@code debug}
+     * (ADR 0001); the root package passes it. It reads the context and changes nothing. Called once from the mod constructor.
+     */
+    public static void observeHandBreaks(HandBreakObserver observer) {
+        if (handBreaksSet) {
+            throw new IllegalStateException("the hand-break observer is set once; a second would drop the first");
+        }
+        handBreaksSet = true;
+        handBreaks = observer;
+    }
+
     /** Adds a node to a stage, at mod init. Within a stage, nodes run in the order they were added. */
     public static void addStage(DropStage stage, StageHandler handler) {
         STAGES.get(stage).add(handler);
@@ -88,6 +109,9 @@ public final class DropPipeline {
         }
         ServerPlayer handBreaker = handBreaker(level, event.getBreaker());
         BreakContext context = context(vaultTeam.get(), handBreaker, event.getState());
+        if (handBreaker != null) {
+            handBreaks.broke(handBreaker, context);
+        }
         run(new VaultBreak(event, context, handBreaker));
     }
 

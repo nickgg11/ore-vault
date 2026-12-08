@@ -11,6 +11,7 @@ import com.orevault.orevault.data.GenSnapshots;
 import com.orevault.orevault.data.LevelCurves;
 import com.orevault.orevault.data.PlayerAttachment;
 import com.orevault.orevault.debug.DebugCommands;
+import com.orevault.orevault.debug.PacingReadout;
 import com.orevault.orevault.debug.VaultTickLog;
 import com.orevault.orevault.mining.DropPipeline;
 import com.orevault.orevault.mining.ResonanceAward;
@@ -69,6 +70,9 @@ public final class OreVault {
         VaultTickLog.register(OreVaultServerConfig::enableDebugCommands);
         DropPipeline.register();
         ResonanceAward.logGainsWhen(OreVaultServerConfig::logResonanceGain);
+        PacingReadout.register();
+        DropPipeline.observeHandBreaks((player, context) -> PacingReadout.broke(player.getUUID(), context));
+        ResonanceAward.observeCollections(PacingReadout::collected);
         container.registerConfig(ModConfig.Type.SERVER, OreVaultServerConfig.SPEC);
         modEventBus.addListener(ConfigReload::onReloading);
         NeoForge.EVENT_BUS.addListener(OreVault::registerCommands);

@@ -84,6 +84,16 @@ public record TeamFields(long resonancePool, int levelReached, int vaultGenerati
         return tag;
     }
 
+    /**
+     * The debug wipe (S44, §11 SavedData Pattern; #275): the pool and the level back to their defaults together, and every
+     * Vault and lifecycle field kept. The one path that lowers either. The tree fields join here as they arrive ({@code owned},
+     * {@code fork_choice}, {@code bought_by}, the pin), because a wipe that left {@code owned} would derive negative unspent
+     * points.
+     */
+    public TeamFields withProgressWiped() {
+        return new TeamFields(DEFAULTS.resonancePool, DEFAULTS.levelReached, vaultGeneration, disbandedAt);
+    }
+
     public TeamFields withDisbandedAt(long gameTime) {
         return new TeamFields(resonancePool, levelReached, vaultGeneration, OptionalLong.of(gameTime));
     }

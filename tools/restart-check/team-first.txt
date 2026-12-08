@@ -9,5 +9,5 @@ expect resonance add team=0000000b-0000-4000-8000-00000000000b added=12500 \(12\
 run orevault team resonance add 0000000b-0000-4000-8000-00000000000b 2800
 expect resonance_pool=15300 \(15\.3\)$
 run orevault team dump 0000000b-0000-4000-8000-00000000000b
-expect record=ok resonance_pool=15300 \(15\.3\) level_reached=0 vault_generation=0 disbanded_at=none$
+expect record=ok resonance_pool=15300 \(15\.3\) level_reached=0 vault_generation=0 disbanded_at=none curve_level=0$
 log \[orevault-debug\] resonance add team=0000000b-0000-4000-8000-00000000000b
