@@ -36,9 +36,11 @@ import org.junit.jupiter.api.io.TempDir;
  */
 class PacingFixtureTest {
     private static final OreBaseline BASE = OreBaseline.BASE;
+    /** The {@code [resonance]} defaults, {@code target_play_hours = 100} and {@code curve_divisor = 1} (§10). */
     private static final LevelCurve CURVE = LevelCurve.derive(BASE, 100, 1.0);
-    private static final Path PARSER = Path.of("tools", "pacing", "PacingLog.java");
-    private static final Path FIXTURES = Path.of("tools", "pacing", "fixtures");
+    private static final Path ROOT = Path.of(System.getProperty("orevault.projectDir", "."));
+    private static final Path PARSER = ROOT.resolve(Path.of("tools", "pacing", "PacingLog.java"));
+    private static final Path FIXTURES = ROOT.resolve(Path.of("tools", "pacing", "fixtures"));
     private static final String PLAYER = "0000000a-0000-4000-8000-00000000000a";
     private static final String TEAM = "0000000b-0000-4000-8000-00000000000b";
     private static final int MINUTES = 60;
@@ -56,10 +58,10 @@ class PacingFixtureTest {
         double minutes = 60.0;
         double blocksPerMinute = blocksPerHour / minutes;
         double resonancePerMinute = orePerMinuteAt(blocksPerHour) * LevelCurve.resonancePerOre(BASE);
-        double orePerMinute = blocksPerHour * BASE.density(Band.STONE, VaultVariant.BASE) / minutes;
+        double orePerMinute = orePerMinuteAt(blocksPerHour);
         StringBuilder log = new StringBuilder();
         long tick = START_TICK;
-        log.append(line(0, "pacing start player=" + PLAYER + " team=" + TEAM + " tick=" + tick
+        log.append(line(0, START_LOGGER, "pacing start player=" + PLAYER + " team=" + TEAM + " tick=" + tick
                 + " resonance_pool=0 curve_level=0"));
         long blocksBefore = 0;
         Map<Rarity, Long> oreBefore = new HashMap<>();
@@ -91,12 +93,12 @@ class PacingFixtureTest {
             pool = resonanceNow;
             totalBlocks += blocks;
             totalResonance += resonance;
-            log.append(line(m, "pacing minute=" + m + " player=" + PLAYER + " team=" + TEAM + " ticks=" + TICKS
+            log.append(line(m, MINUTE_LOGGER, "pacing minute=" + m + " player=" + PLAYER + " team=" + TEAM + " ticks=" + TICKS
                     + " blocks=" + blocks + " ore=" + ore + rarities + " resonance=" + resonance
                     + " resonance_pool=" + pool + " curve_level=" + CURVE.levelFor(pool)));
         }
         long totalOres = totalOre.values().stream().mapToLong(Long::longValue).sum();
-        log.append(line(MINUTES, "pacing stop player=" + PLAYER + " team=" + TEAM + " reason=command ticks="
+        log.append(line(MINUTES, START_LOGGER, "pacing stop player=" + PLAYER + " team=" + TEAM + " reason=command ticks="
                 + (MINUTES * TICKS) + " blocks=" + totalBlocks + " ore=" + totalOres + " common=" + totalOre.get(Rarity.COMMON)
                 + " uncommon=" + totalOre.get(Rarity.UNCOMMON) + " rare=" + totalOre.get(Rarity.RARE)
                 + " resonance=" + totalResonance + " resonance_pool=" + pool + " curve_level=" + CURVE.levelFor(pool)));
@@ -107,10 +109,21 @@ class PacingFixtureTest {
         return blocksPerHour * BASE.density(Band.STONE, VaultVariant.BASE) / 60.0;
     }
 
-    /** A line as log4j writes it to {@code latest.log}, so the parser is shown finding the readout inside the prefix. */
-    private static String line(int minute, String body) {
-        return String.format(Locale.ROOT, "[20:%02d:%02d] [Server thread/INFO] [co.or.or.de.PacingReadout/]: "
-                + "[orevault-debug] %s%n", minute / 60, minute % 60, body).replace("\r\n", "\n");
+    /** The command's lines come from {@code DebugCommands}, the minute lines from {@code PacingReadout}. */
+    private static final String START_LOGGER = "com.orevault.orevault.debug.DebugCommands";
+    private static final String MINUTE_LOGGER = "com.orevault.orevault.debug.PacingReadout";
+
+    /** A line as NeoForge's log4j layout writes it to {@code latest.log}, so the parser is shown reading the real prefix. */
+    private static String line(int minute, String logger, String body) {
+        return String.format(Locale.ROOT, "[08Dec2026 %02d:%02d:00.000] [Server thread/INFO] [%s/]: [orevault-debug] %s\n",
+                20 + minute / 60, minute % 60, logger, body);
+    }
+
+    /** What a client logs for the same reply: never read by the parser. */
+    private static String chatCopy(int minute, String body) {
+        return String.format(Locale.ROOT, "[08Dec2026 %02d:%02d:00.050] [Render thread/INFO] "
+                + "[net.minecraft.client.gui.components.ChatComponent/]: [System] [CHAT] [orevault-debug] %s\n",
+                20 + minute / 60, minute % 60, body);
     }
 
     private static Path fixture(String name) {
@@ -142,6 +155,12 @@ class PacingFixtureTest {
         double resonance = result.number("resonance_per_hour");
         assertWithin(LevelCurve.oresPerHour(BASE), ore, 0.01, "ore an hour");
         assertWithin(LevelCurve.resonancePerHour(BASE), resonance, 0.01, "Resonance an hour");
+        // The parser's default band is a literal; this ties it to the curve's rate so a baseline change cannot leave it stale.
+        // Its 219.2 is §4.3's rounding, so it is held to the curve's rate within 0.1%.
+        Matcher band = Pattern.compile("ore_band=([0-9.]+)[.][.]([0-9.]+)").matcher(result.output);
+        assertTrue(band.find(), result.output);
+        assertWithin(0.8 * LevelCurve.oresPerHour(BASE), Double.parseDouble(band.group(1)), 0.001, "band low");
+        assertWithin(1.2 * LevelCurve.oresPerHour(BASE), Double.parseDouble(band.group(2)), 0.001, "band high");
 
         // Exact minute each level is reached at the curve's rate; the log resolves the minute it falls in.
         double resonancePerMinute = LevelCurve.resonancePerHour(BASE) / 60.0;
@@ -177,7 +196,7 @@ class PacingFixtureTest {
             String clean = generate(LevelCurve.SOLO_BLOCKS_PER_HOUR);
             int cut = clean.indexOf("[orevault-debug] pacing minute=30 ");
             int lineStart = clean.lastIndexOf('\n', cut) + 1;
-            String marked = clean.substring(0, lineStart) + line(30, marker) + clean.substring(lineStart);
+            String marked = clean.substring(0, lineStart) + line(30, START_LOGGER, marker) + clean.substring(lineStart);
             Path log = temp.resolve("marked.log");
             Files.writeString(log, marked, StandardCharsets.UTF_8);
             Result result = parse(log);
@@ -192,17 +211,59 @@ class PacingFixtureTest {
         int cut = clean.indexOf("[orevault-debug] pacing minute=30 ");
         int lineStart = clean.lastIndexOf('\n', cut) + 1;
         String refused = clean.substring(0, lineStart)
-                + line(30, "wipe refused team=" + TEAM + ": it has no data, so there is nothing to wipe")
+                + line(30, START_LOGGER, "wipe refused team=" + TEAM + ": it has no data, so there is nothing to wipe")
                 + clean.substring(lineStart);
         Path log = temp.resolve("refused.log");
         Files.writeString(log, refused, StandardCharsets.UTF_8);
         assertEquals(0, parse(log).exit);
     }
 
+    /**
+     * A client logs a {@code [CHAT]} copy of each command reply, and a restart while a session runs puts an old part minute
+     * and stop among the new lines (Reviewer, #280). Copies of every line and a second session that stops a first must
+     * leave the answer as it was.
+     */
+    @Test
+    void chatCopiesAreNotRead() throws Exception {
+        StringBuilder withCopies = new StringBuilder();
+        for (String l : generate(LevelCurve.SOLO_BLOCKS_PER_HOUR).split("\n")) {
+            withCopies.append(l).append('\n');
+            withCopies.append(chatCopy(0, l.substring(l.indexOf("[orevault-debug] ") + "[orevault-debug] ".length())));
+        }
+        Path log = temp.resolve("chat.log");
+        Files.writeString(log, withCopies.toString(), StandardCharsets.UTF_8);
+        Result result = parse(log);
+        assertEquals(0, result.exit, result.output);
+        assertEquals(LevelCurve.oresPerHour(BASE), result.number("ore_per_hour"), LevelCurve.oresPerHour(BASE) * 0.01);
+        assertTrue(!result.output.contains("note:"), result.output);
+    }
+
+    /** One dirty session is left out; a clean one in the same log is still judged (§10: a session is rejected). */
+    @Test
+    void aRejectedSessionLeavesTheOthersJudged() throws Exception {
+        String clean = generate(LevelCurve.SOLO_BLOCKS_PER_HOUR);
+        String dirty = clean.replace("pacing minute=30 ", "pacing minute=30 ");
+        int cut = dirty.indexOf("[orevault-debug] pacing minute=30 ");
+        int lineStart = dirty.lastIndexOf('\n', cut) + 1;
+        dirty = dirty.substring(0, lineStart)
+                + line(30, START_LOGGER, "resonance add team=" + TEAM + " added=1000 (1) resonance_pool=1000 (1)")
+                + dirty.substring(lineStart);
+        Path log = temp.resolve("two.log");
+        Files.writeString(log, dirty + clean, StandardCharsets.UTF_8);
+        Result result = parse(log);
+        assertEquals(0, result.exit, result.output);
+        assertTrue(result.output.contains("pooled sessions=1 rejected=1 "), result.output);
+    }
+
+    @Test
+    void aMissingFileExitsTwoNotOne() throws Exception {
+        assertEquals(2, parse(temp.resolve("no-such.log")).exit);
+    }
+
     @Test
     void aLogWithNoFinishedSessionIsAnError() throws Exception {
         Path log = temp.resolve("empty.log");
-        Files.writeString(log, line(0, "pacing start player=" + PLAYER + " team=" + TEAM + " tick=1 resonance_pool=0 curve_level=0"),
+        Files.writeString(log, line(0, START_LOGGER, "pacing start player=" + PLAYER + " team=" + TEAM + " tick=1 resonance_pool=0 curve_level=0"),
                 StandardCharsets.UTF_8);
         assertEquals(2, parse(log).exit);
     }

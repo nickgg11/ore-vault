@@ -2731,7 +2731,7 @@ readout is 72,000 ticks, which on a server below 20 TPS is longer than a wall-cl
 put in the pool after team scaling. The session opens with a `pacing start` line naming the tick and the
 pool, and closes with the last part minute, if any of it passed, then a `pacing stop` line with the totals
 and the reason (`command`, `logout`, `server_stop`, or `team_change` when the player leaves the session's team).
-`curve_level` is always known in these lines, since the curve is published at server start before any command runs. E5-S9's parser (#280), `java tools/pacing/PacingLog.java run/logs/latest.log [--expect-ore <n>]` from the repository root, reads these lines, pools every finished session, judges ore an hour against ±20% of 219.2 or of the named layer's figure, exits 0, 1 for outside the band or 2 when nothing can be judged, and rejects
+`curve_level` is always known in these lines, since the curve is published at server start before any command runs. E5-S9's parser (#280) is run from the repository root as `java tools/pacing/PacingLog.java run/logs/latest.log [--expect-ore <n>]`. It reads only the mod's own lines, never a client's `[CHAT]` copy, pools every finished session, and judges ore an hour against ±20% of 219.2 or of the named layer's figure. It exits 0 inside the band, 1 outside it, and 2 when nothing can be judged. It rejects, and leaves out of the pool,
 a session with a `resonance add`, `team wipe` or `orb spawn` line inside it, since each puts Resonance in the pool or
 takes it out without a break; a refused wipe logs `wipe refused` and changes nothing. `/orevault team wipe <team>` returns the
 pool and `level_reached` to 0 and keeps every Vault and lifecycle field (§11 SavedData Pattern); it refuses a

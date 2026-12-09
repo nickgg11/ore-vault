@@ -117,6 +117,8 @@ tasks.named('test', Test) {
     inputs.dir('src/gametest').withPathSensitivity(PathSensitivity.RELATIVE)
     inputs.dir('src/datagen').withPathSensitivity(PathSensitivity.RELATIVE)
     inputs.dir('src/generated').withPathSensitivity(PathSensitivity.RELATIVE)
+    // The pacing parser and its fixtures, run by PacingFixtureTest (#280).
+    inputs.dir('tools/pacing').withPathSensitivity(PathSensitivity.RELATIVE)
     inputs.files('gradle.properties', 'build.gradle', 'settings.gradle', 'gradle/wrapper/gradle-wrapper.properties')
             .withPathSensitivity(PathSensitivity.RELATIVE)
 }

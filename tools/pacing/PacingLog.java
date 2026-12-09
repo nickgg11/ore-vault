@@ -26,16 +26,24 @@ import java.util.regex.Pattern;
  * on ore an hour against ±20% of the expected figure: 219.2 by default, the stone band's average (§4.3); pass a named
  * layer's figure from §4.3's table with {@code --expect-ore}. An hour is 72,000 server ticks.
  *
- * <p>Exit codes: 0 inside the band; 1 outside it; 2 when nothing can be judged: no finished session, a malformed line, a
- * minute total that disagrees with the stop line, or a session with {@code resonance add}, {@code team wipe} or
- * {@code orb spawn} for its team inside it, since each moves the pool without a break. A refused wipe logs
- * {@code wipe refused} and does not count.
+ * <p>A session with {@code resonance add}, {@code team wipe} or {@code orb spawn} for its team inside it is rejected and
+ * left out of the pool, since each moves the pool without a break; the other sessions are still judged. A refused wipe logs
+ * {@code wipe refused} and does not count. Only the mod's own lines are read, never a client's {@code [CHAT]} copy.
+ *
+ * <p>Exit codes: 0 inside the band; 1 outside it; 2 when nothing can be judged: no session left after rejection, a
+ * malformed line, a minute total that disagrees with the stop line, or a crash such as a wrong path.
  *
  * <p>Test: {@code PacingFixtureTest} runs this file on fixtures generated from the Java curve. Removed with the rest of the
  * playtest instrumentation at T14.
  */
 public final class PacingLog {
     static final String TAG = "[orevault-debug] ";
+    /**
+     * Only the mod's own log lines count. A client logs a {@code [CHAT]} copy of every command reply, and a console's reply
+     * is echoed by Minecraft's logger, both possibly before or after the original, so a copy would count a minute twice.
+     */
+    private static final Pattern OWN_LINE = Pattern.compile(
+            "\\[com\\.orevault\\.orevault\\.debug\\.(?:PacingReadout|DebugCommands)/\\]: \\[orevault-debug\\] (.*)$");
     static final double TICKS_PER_HOUR = 72_000.0;
     static final double DEFAULT_EXPECTED_ORE = 219.2;
     static final double BAND = 0.20;
@@ -67,7 +75,8 @@ public final class PacingLog {
         }
     }
 
-    public static void main(String[] args) throws IOException {
+    public static void main(String[] args) {
+        Thread.setDefaultUncaughtExceptionHandler(PacingLog::crashToTwo);
         if (args.length == 0) {
             System.out.println("usage: java tools/pacing/PacingLog.java <latest.log> [--expect-ore <ore an hour>]");
             System.exit(2);
@@ -75,13 +84,31 @@ public final class PacingLog {
         double expectedOre = DEFAULT_EXPECTED_ORE;
         for (int i = 1; i < args.length; i++) {
             if (args[i].equals("--expect-ore") && i + 1 < args.length) {
-                expectedOre = Double.parseDouble(args[++i]);
+                try {
+                    expectedOre = Double.parseDouble(args[++i]);
+                } catch (NumberFormatException e) {
+                    crashToTwo(Thread.currentThread(), e);
+                }
             } else {
                 System.out.println("unknown argument " + args[i]);
                 System.exit(2);
             }
         }
-        System.exit(run(Files.readAllLines(Path.of(args[0]), StandardCharsets.UTF_8), expectedOre));
+        List<String> lines;
+        try {
+            lines = Files.readAllLines(Path.of(args[0]), StandardCharsets.UTF_8);
+        } catch (IOException | RuntimeException e) {
+            crashToTwo(Thread.currentThread(), e);
+            return;
+        }
+        System.exit(run(lines, expectedOre));
+    }
+
+    /** Any crash exits 2, never 1, which means outside the band: a script reading the code must not take one for the other. */
+    private static void crashToTwo(Thread thread, Throwable error) {
+        System.out.println("error: " + error);
+        System.out.println("result=REJECTED");
+        System.exit(2);
     }
 
     static int run(List<String> lines, double expectedOre) {
@@ -91,11 +118,11 @@ public final class PacingLog {
         int number = 0;
         for (String raw : lines) {
             number++;
-            int at = raw.indexOf(TAG);
-            if (at < 0) {
+            Matcher own = OWN_LINE.matcher(raw);
+            if (!own.find()) {
                 continue;
             }
-            String body = raw.substring(at + TAG.length()).trim();
+            String body = own.group(1).trim();
             for (String marker : MARKERS) {
                 if (body.startsWith(marker)) {
                     String team = fields(body).get("team");
@@ -201,9 +228,11 @@ public final class PacingLog {
             resonance += s.resonance;
         }
         errors.forEach(error -> System.out.println("error: " + error));
-        if (!errors.isEmpty() || rejected > 0 || sessions.isEmpty() || ticks == 0) {
+        if (!errors.isEmpty() || ticks == 0) {
             if (sessions.isEmpty()) {
                 System.out.println("error: no finished pacing session in this log");
+            } else if (errors.isEmpty()) {
+                System.out.println("error: every session was rejected");
             }
             System.out.println("result=REJECTED");
             return 2;
@@ -214,9 +243,9 @@ public final class PacingLog {
         double high = expectedOre * (1 + BAND);
         boolean pass = orePerHour >= low && orePerHour <= high;
         System.out.println(String.format(Locale.ROOT,
-                "pooled sessions=%d minutes=%.2f blocks_per_hour=%.1f ore_per_hour=%.2f resonance_per_hour=%.2f "
+                "pooled sessions=%d rejected=%d minutes=%.2f blocks_per_hour=%.1f ore_per_hour=%.2f resonance_per_hour=%.2f "
                         + "ore_band=%.1f..%.1f result=%s",
-                sessions.size(), ticks / 1_200.0, perHour(blocks, hours), orePerHour, perHour(resonance, hours) / 1_000.0,
+                sessions.size() - rejected, rejected, ticks / 1_200.0, perHour(blocks, hours), orePerHour, perHour(resonance, hours) / 1_000.0,
                 low, high, pass ? "PASS" : "FAIL"));
         return pass ? 0 : 1;
     }
