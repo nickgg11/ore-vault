@@ -1,5 +1,6 @@
 package com.orevault.orevault.core.curve;
 
+import com.orevault.orevault.core.tree.SkillPoints;
 import com.orevault.orevault.core.tree.TreeConstants;
 import java.util.Optional;
 
@@ -10,7 +11,8 @@ import java.util.Optional;
  * {@link TreeConstants#POINTS_PER_LEVEL} a level, so a gain that crosses several thresholds pays every level it crosses
  * (old #115), and the pool is never reset on a level-up.
  *
- * <p>Pure, so the award and the Tome read one rule (Architect, #264 review).
+ * <p>Pure, so the award and the Tome read one rule (Architect, #264 review). Unspent points are {@link SkillPoints}, in
+ * {@code core.tree}, where the buy rules can read them.
  */
 public final class TeamLevel {
     private TeamLevel() {
@@ -29,7 +31,7 @@ public final class TeamLevel {
         }
 
         public int pointsGained() {
-            return levelsGained() * TreeConstants.POINTS_PER_LEVEL;
+            return SkillPoints.earned(levelsGained());
         }
     }
 
@@ -41,19 +43,5 @@ public final class TeamLevel {
     /** The level-up a gain makes, or empty when the curve's level has not passed the level reached. */
     public static Optional<LevelUp> crossing(int levelReached, int curveLevelAfter) {
         return curveLevelAfter > levelReached ? Optional.of(new LevelUp(levelReached, curveLevelAfter)) : Optional.empty();
-    }
-
-    /**
-     * Points the team can still spend: five a level less those spent (§4.3 step 2). Spending arrives with the buy rules
-     * (E8a-S5, #220) and the owned set (E6-S3, #251); until then every caller passes 0.
-     *
-     * @throws IllegalArgumentException for a negative level or more spent than the level gives, which only a bug makes
-     */
-    public static int unspentPoints(int level, int pointsSpent) {
-        int earned = level * TreeConstants.POINTS_PER_LEVEL;
-        if (level < 0 || pointsSpent < 0 || pointsSpent > earned) {
-            throw new IllegalArgumentException("level " + level + " gives " + earned + " points, " + pointsSpent + " spent");
-        }
-        return earned - pointsSpent;
     }
 }

@@ -20,7 +20,7 @@ import org.slf4j.LoggerFactory;
  */
 public final class ResonanceAward {
     private static final Logger LOG = LoggerFactory.getLogger(ResonanceAward.class);
-    /** "Level %1$s: %2$s skill points. Open the Tome of the Deep Seam" (§4.3, #274). */
+    /** "Level %1$s: %2$s skill points. Open the Tome of the Deep Seam." (§4.3, #274). */
     public static final String LEVEL_UP_KEY = "message.orevault.level_up";
     private static volatile BooleanSupplier logGains = () -> false;
     private static volatile CollectionObserver collections = (collector, team, pooled) -> { };

@@ -51,18 +51,7 @@ class TeamLevelTest {
     }
 
     @Test
-    void unspentPointsAreFivePerLevelLessThoseSpent() {
-        assertEquals(0, TeamLevel.unspentPoints(0, 0));
-        assertEquals(15, TeamLevel.unspentPoints(3, 0));
-        assertEquals(11, TeamLevel.unspentPoints(3, 4));
-        assertEquals(150, TeamLevel.unspentPoints(30, 0));
-    }
-
-    /** Spending more than the level gives is a bug in the caller (§11: unspent never negative). */
-    @Test
-    void refusesToGoNegative() {
-        assertThrows(IllegalArgumentException.class, () -> TeamLevel.unspentPoints(1, 6));
-        assertThrows(IllegalArgumentException.class, () -> TeamLevel.unspentPoints(-1, 0));
+    void aLevelUpMustRise() {
         assertThrows(IllegalArgumentException.class, () -> new TeamLevel.LevelUp(3, 3));
     }
 }
