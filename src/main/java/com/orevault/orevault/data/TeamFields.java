@@ -15,7 +15,8 @@ import net.minecraft.nbt.CompoundTag;
  * so it is in the Vault's folder ({@link VaultTypeFile}).
  *
  * <p>The pool and the level only go up in play. So the type offers an add to the pool and no setter for either: a general
- * setter is the method a later caller lowers the pool with by mistake. The award raises {@code level_reached} (#274). The
+ * setter is the method a later caller lowers the pool with by mistake. The award raises {@code level_reached} through a
+ * raise-only method (#274). The
  * debug wipe (#275) is the one path that lowers either field (§11).
  *
  * @param resonancePool lifetime Resonance in thousandths, never reset by a level-up (§4.3, §11; ADR 0005 section 3).
@@ -82,6 +83,14 @@ public record TeamFields(long resonancePool, int levelReached, int vaultGenerati
      */
     static CompoundTag migrate(CompoundTag tag, int storedVersion) {
         return tag;
+    }
+
+    /**
+     * The fields with {@code level_reached} raised to {@code level}, or unchanged when it is not higher: the level reached only
+     * goes up in play (§11), raised by the award when the curve's level passes it (#274).
+     */
+    public TeamFields withLevelReachedAtLeast(int level) {
+        return level > levelReached ? new TeamFields(resonancePool, level, vaultGeneration, disbandedAt) : this;
     }
 
     /**

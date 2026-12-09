@@ -2,6 +2,7 @@ package com.orevault.orevault.data;
 
 import com.mojang.serialization.Codec;
 import com.orevault.orevault.OreVault;
+import com.orevault.orevault.core.curve.TeamLevel;
 import com.orevault.orevault.core.key.VaultKeys;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -151,6 +152,19 @@ public final class OreVaultTeamData extends SavedData {
 
     /** A wipe's fields before and after, for the reply and the log line. */
     public record Wipe(TeamFields before, TeamFields after) {
+    }
+
+    /**
+     * Raises {@code level_reached} to the curve's level for the pool, if that is higher, and returns the level-up (§4.3
+     * "Skill point award", §11; #274). Never lowers it. Marks the data dirty only when it changed.
+     */
+    public Optional<TeamLevel.LevelUp> raiseLevelTo(int curveLevel) {
+        Optional<TeamLevel.LevelUp> up = TeamLevel.crossing(fields.levelReached(), curveLevel);
+        if (up.isPresent()) {
+            fields = fields.withLevelReachedAtLeast(curveLevel);
+            setDirty();
+        }
+        return up;
     }
 
     /** @param gameTime overworld game time, the one clock every saved time uses (ADR 0005 section 1) */

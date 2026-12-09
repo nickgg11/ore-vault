@@ -1,22 +1,27 @@
 package com.orevault.orevault.mining;
 
+import com.orevault.orevault.core.curve.TeamLevel;
 import com.orevault.orevault.core.curve.TeamScaling;
 import com.orevault.orevault.core.mining.GainLine;
+import com.orevault.orevault.data.LevelCurves;
 import com.orevault.orevault.data.OreVaultTeamData;
 import com.orevault.orevault.team.TeamHelper;
 import java.util.UUID;
 import java.util.function.BooleanSupplier;
+import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * The one path into the team pool (§4.2). The level-up and the sync land here with #274 and the Hoarder multiplier with
- * #347. Main thread only: an orb pays inside the collecting player's server tick.
+ * The one path into the team pool (§4.2), and so the one place a team levels up (§4.3, #274). The sync lands here with E7
+ * and the Hoarder multiplier with #347. Main thread only: an orb pays inside the collecting player's server tick.
  */
 public final class ResonanceAward {
     private static final Logger LOG = LoggerFactory.getLogger(ResonanceAward.class);
+    /** "Level %1$s: %2$s skill points. Open the Tome of the Deep Seam" (§4.3, #274). */
+    public static final String LEVEL_UP_KEY = "message.orevault.level_up";
     private static volatile BooleanSupplier logGains = () -> false;
     private static volatile CollectionObserver collections = (collector, team, pooled) -> { };
     private static boolean collectionsSet;
@@ -36,6 +41,19 @@ public final class ResonanceAward {
      */
     public static void logGainsWhen(BooleanSupplier enabled) {
         logGains = enabled;
+    }
+
+    /**
+     * §4.3 "Skill point award": one line to every online member naming the level and the points it brought, and where to
+     * spend them. An overlay message until the Tome's toast arrives with E7 (#274). A gain across several levels is one
+     * line naming the level reached and every point gained.
+     */
+    private static void announce(UUID team, TeamLevel.LevelUp up) {
+        Component line = Component.translatable(LEVEL_UP_KEY, up.to(), up.pointsGained());
+        for (ServerPlayer member : TeamHelper.onlineMembers(team)) {
+            member.sendOverlayMessage(line);
+        }
+        LOG.info("Team {} reached level {} from {} (+{} skill points)", team, up.to(), up.from(), up.pointsGained());
     }
 
     /**
@@ -69,7 +87,9 @@ public final class ResonanceAward {
                 ? 0L
                 : TeamScaling.poolGainThousandths(valueThousandths, teamSize);
         if (scaled != 0L) {
-            OreVaultTeamData.forWrite(server, team).addResonance(scaled);
+            OreVaultTeamData data = OreVaultTeamData.forWrite(server, team);
+            long pool = data.addResonance(scaled);
+            data.raiseLevelTo(LevelCurves.require().levelFor(pool)).ifPresent(up -> announce(team, up));
         }
         collections.collected(collector.getUUID(), team, scaled);
         if (logGains.getAsBoolean()) {

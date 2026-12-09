@@ -3,6 +3,8 @@ package com.orevault.orevault.gametest;
 import com.mojang.authlib.GameProfile;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import com.orevault.orevault.config.OreVaultServerConfig;
+import com.orevault.orevault.core.curve.LevelCurve;
+import com.orevault.orevault.data.LevelCurves;
 import com.orevault.orevault.data.OreVaultTeamData;
 import com.orevault.orevault.mining.DroppedXp;
 import com.orevault.orevault.mining.ResonanceAward;
@@ -331,6 +333,37 @@ final class DropTests {
                 "[orevault-debug] pacing stop " + who + " reason=command ticks=0 blocks=2 ore=1 common=1 uncommon=0 rare=0 "
                         + "resonance=2000 resonance_pool=2000 curve_level=0",
                 "[orevault-debug] pacing stop player=" + id + " refused: no session is running"), lines);
+        helper.succeed();
+    }
+
+    /**
+     * §4.3 "Skill point award", old #115 (#274): one pickup past three thresholds raises {@code level_reached} to 3, so every
+     * level it crossed pays, and the pool keeps its full sum; a later pickup below the next threshold changes the level not
+     * at all, and one past it raises it by one. The team is a player's own, as a real team of one is.
+     */
+    static void aPickupAcrossSeveralLevelsRaisesTheLevelAndKeepsThePool(GameTestHelper helper) {
+        UUID id = UUID.randomUUID();
+        ServerPlayer miner = listed(helper.getLevel(), id);
+        try {
+            LevelCurve curve = LevelCurves.require();
+            long first = curve.thresholdThousandths(3) + 500L;
+            ResonanceAward.collect(miner, id, first, 1);
+            check(helper, "pool after the first pickup", first, OreVaultTeamData.read(server(helper), id).resonancePool());
+            check(helper, "level after crossing three", 3, OreVaultTeamData.read(server(helper), id).levelReached());
+
+            ResonanceAward.collect(miner, id, 1_000L, 1);
+            check(helper, "pool keeps counting", first + 1_000L, OreVaultTeamData.read(server(helper), id).resonancePool());
+            check(helper, "level unchanged below the next threshold", 3,
+                    OreVaultTeamData.read(server(helper), id).levelReached());
+
+            long toFour = curve.thresholdThousandths(4) - (first + 1_000L);
+            ResonanceAward.collect(miner, id, toFour, 1);
+            check(helper, "level after reaching four exactly", 4, OreVaultTeamData.read(server(helper), id).levelReached());
+            check(helper, "pool at the threshold", curve.thresholdThousandths(4),
+                    OreVaultTeamData.read(server(helper), id).resonancePool());
+        } finally {
+            unlist(miner);
+        }
         helper.succeed();
     }
 

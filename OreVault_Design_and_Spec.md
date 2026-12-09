@@ -505,7 +505,7 @@ The third check shares its input with the curve, 7,200 × the density, so it cat
 
 Nick was told these figures on 2026-11-25. The rig needs a spare pick for a long session: Unbreaking III gives a diamond pickaxe about 6,244 blocks (1,561 durability × 4), about 52 minutes at 7,200 an hour.
 
-**Skill point award:** When the team's cumulative Resonance crosses the threshold for the next level, the team automatically receives `pointsPerLevel` skill points. A toast notification appears for all online team members. The Resonance pool is not reset — it continues accumulating past each threshold.
+**Skill point award:** When the team's cumulative Resonance crosses the threshold for the next level, the team automatically receives `pointsPerLevel` skill points. A gain that crosses several thresholds at once pays every level it crosses. Points are derived, five a level less those spent, so the award is the rise in `level_reached` (§11), which the one pickup path raises to the curve's level for the pool and never lowers. Every online member gets one line naming the level reached, the points it brought and where to spend them, "Level 3: 15 skill points. Open the Tome of the Deep Seam", as an overlay message until the Tome shell turns it into a vanilla toast (E7-S6). The Resonance pool is not reset — it continues accumulating past each threshold. The debug `resonance add` raises the pool only; E5-S8's grant pays the levels it crosses.
 
 ### 4.4 Spending Skill Points
 
@@ -3162,7 +3162,8 @@ Use this to track progress. Tick a line only when the work has merged and been s
 - [x] Level curve: cap 30, 5 points per level, thresholds in thousandths derived at server start from `OreBaseline` (§4.3) — E5-S1 (#240)
 - [x] `[resonance]` config block: `target_play_hours` (1 to 10,000) and `curve_divisor` (0.01 to 100), each read once at server start — E5-S1 (#240)
 - [x] Team scaling: `sum / teamSize × (1 + 0.1 × (teamSize − 1))`, rounded once to thousandths, with no `ASSUMED_TEAM_SIZE` anywhere (§4.2) — the function in E5-S1 (#240); applied in `ResonanceAward.collect`, the one path into the pool, which every orb pickup takes — E5-S2 (#260), E5-S3 (#264)
-- [ ] Skill point award at every level crossed, announced to every online member — E5-S4 (#274); the announcement becomes a toast with the Tome shell — E7-S6 (#291)
+- [x] Skill point award at every level crossed: `level_reached` raised by `ResonanceAward.collect` to the curve's level for the pool, the level and unspent points derived in `core.curve.TeamLevel`, an overlay line to every online member — E5-S4 (#274)
+- [ ] The level-up announcement as a toast with the Tome shell — E7-S6 (#291)
 - [x] Drop pipeline: one `BlockDropsEvent` listener on the game bus, not receiving cancelled events, with the six stages in a fixed order as empty contracts, Consume, Fortune and Quantity contributing to one outcome; the break context computed once (hand or machine, the team from the dimension, membership, rarity); `DroppedXp` the only caller of `setDroppedExperience`, never lowering it (an ArchUnit rule); the `debug.log_resonance_gain` reader on each orb pickup (§10, §11) — E5-S3 (#264)
 - [ ] The accumulators and the effects view — E9-S2 (#306); the Fortune re-roll, `ItemEntity` re-wrapping and the contribution guard with the first Fortune node — E9-S26 (#330)
 - [ ] Vault session state: trips keyed by player UUID, a per-tick guard that ends the trip of a player no longer in a Vault (a death exit fires no dimension-change event), logout ending a trip (§11) — E9-S5 (#309)
