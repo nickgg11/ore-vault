@@ -342,4 +342,13 @@ class TeamFieldsTest {
         assertEquals(new TeamFields(0L, 0, 4, OptionalLong.of(1_728_000L)), FULL.withProgressWiped());
         assertEquals(TeamFields.DEFAULTS, TeamFields.DEFAULTS.withProgressWiped());
     }
+
+    /** §11: the level reached only goes up in play; raising to a lower or equal level changes nothing (#274). */
+    @Test
+    void theLevelReachedIsOnlyRaised() {
+        TeamFields atSeven = new TeamFields(15_300L, 7, 4, OptionalLong.empty());
+        assertEquals(new TeamFields(15_300L, 9, 4, OptionalLong.empty()), atSeven.withLevelReachedAtLeast(9));
+        assertEquals(atSeven, atSeven.withLevelReachedAtLeast(7));
+        assertEquals(atSeven, atSeven.withLevelReachedAtLeast(3));
+    }
 }
