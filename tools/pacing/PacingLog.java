@@ -26,9 +26,9 @@ import java.util.regex.Pattern;
  * on ore an hour against ±20% of the expected figure: 219.2 by default, the stone band's average (§4.3); pass a named
  * layer's figure from §4.3's table with {@code --expect-ore}. An hour is 72,000 server ticks.
  *
- * <p>A session with {@code resonance add}, {@code team wipe} or {@code orb spawn} for its team inside it is rejected and
- * left out of the pool, since each moves the pool without a break; the other sessions are still judged. A refused wipe logs
- * {@code wipe refused} and does not count. Only the mod's own lines are read, never a client's {@code [CHAT]} copy.
+ * <p>A session with {@code team grant}, {@code team wipe} or {@code orb spawn} for its team inside it is rejected and
+ * left out of the pool, since each moves the pool without a break; the other sessions are still judged. A refused wipe or
+ * grant logs {@code wipe refused} or {@code grant refused} and does not count. Only the mod's own lines are read, never a client's {@code [CHAT]} copy.
  *
  * <p>Exit codes: 0 inside the band; 1 outside it; 2 when nothing can be judged: no session left after rejection, a
  * malformed line, a minute total that disagrees with the stop line, or a crash such as a wrong path.
@@ -47,7 +47,7 @@ public final class PacingLog {
     static final double TICKS_PER_HOUR = 72_000.0;
     static final double DEFAULT_EXPECTED_ORE = 219.2;
     static final double BAND = 0.20;
-    static final List<String> MARKERS = List.of("resonance add ", "team wipe team=", "orb spawn ");
+    static final List<String> MARKERS = List.of("team grant team=", "team wipe team=", "orb spawn ");
     private static final Pattern FIELD = Pattern.compile("(\\w+)=(\\S+)");
 
     private PacingLog() {

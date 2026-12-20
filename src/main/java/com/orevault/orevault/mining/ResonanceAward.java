@@ -83,17 +83,29 @@ public final class ResonanceAward {
     public static void collect(ServerPlayer collector, UUID team, long valueThousandths, int orbCount) {
         MinecraftServer server = collector.level().getServer();
         int teamSize = TeamHelper.size(team);
-        long scaled = OreVaultTeamData.read(server, team).disbandedAt().isPresent()
-                ? 0L
-                : TeamScaling.poolGainThousandths(valueThousandths, teamSize);
-        if (scaled != 0L) {
-            OreVaultTeamData data = OreVaultTeamData.forWrite(server, team);
-            long pool = data.addResonance(scaled);
-            data.raiseLevelTo(LevelCurves.require().levelFor(pool)).ifPresent(up -> announce(team, up));
-        }
+        long scaled = pay(server, team, TeamScaling.poolGainThousandths(valueThousandths, teamSize));
         collections.collected(collector.getUUID(), team, scaled);
         if (logGains.getAsBoolean()) {
             LOG.info("{}", new GainLine(team, collector.getUUID(), orbCount, valueThousandths, teamSize, scaled).line());
         }
+    }
+
+    /**
+     * Puts an amount already scaled into the pool and pays every level it crosses (§4.3). Apart from {@link #collect} only
+     * the debug {@code team grant} and {@code team level} call it (#279), so a granted level is a mined level: the same
+     * {@code level_reached}, points and line to the members. The collection observer is not told, because nobody picked
+     * anything up.
+     *
+     * @param pooledThousandths what enters the pool, never negative
+     * @return the amount paid, or 0 for a disbanded team; the pool itself stops at the top of a long
+     */
+    public static long pay(MinecraftServer server, UUID team, long pooledThousandths) {
+        if (pooledThousandths == 0L || OreVaultTeamData.read(server, team).disbandedAt().isPresent()) {
+            return 0L;
+        }
+        OreVaultTeamData data = OreVaultTeamData.forWrite(server, team);
+        long pool = data.addResonance(pooledThousandths);
+        data.raiseLevelTo(LevelCurves.require().levelFor(pool)).ifPresent(up -> announce(team, up));
+        return pooledThousandths;
     }
 }

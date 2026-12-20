@@ -190,7 +190,7 @@ class PacingFixtureTest {
     @Test
     void aSessionWithAGrantMarkerIsRejected() throws Exception {
         for (String marker : List.of(
-                "resonance add team=" + TEAM + " added=12500 (12.5) resonance_pool=12500 (12.5)",
+                "team grant team=" + TEAM + " added=12500 (12.5) resonance_pool=12500 (12.5) level_reached=0 was=0 points=0",
                 "team wipe team=" + TEAM + " was resonance_pool=0 (0) level_reached=0; now resonance_pool=0 level_reached=0 vault_generation=0",
                 "orb spawn team=" + TEAM + " value=12500 at 0.50 100.00 0.50 in orevault:vault_x")) {
             String clean = generate(LevelCurve.SOLO_BLOCKS_PER_HOUR);
@@ -204,14 +204,15 @@ class PacingFixtureTest {
         }
     }
 
-    /** A refused wipe changed nothing, so it does not reject the session (#275's wording keeps it apart). */
+    /** A refused wipe or grant changed nothing, so it does not reject the session (#275's and #279's wording). */
     @Test
-    void aRefusedWipeDoesNotRejectTheSession() throws Exception {
+    void aRefusedWipeOrGrantDoesNotRejectTheSession() throws Exception {
         String clean = generate(LevelCurve.SOLO_BLOCKS_PER_HOUR);
         int cut = clean.indexOf("[orevault-debug] pacing minute=30 ");
         int lineStart = clean.lastIndexOf('\n', cut) + 1;
         String refused = clean.substring(0, lineStart)
                 + line(30, START_LOGGER, "wipe refused team=" + TEAM + ": it has no data, so there is nothing to wipe")
+                + line(30, START_LOGGER, "grant refused team=" + TEAM + ": it is at level 3; only team wipe takes a level back")
                 + clean.substring(lineStart);
         Path log = temp.resolve("refused.log");
         Files.writeString(log, refused, StandardCharsets.UTF_8);
@@ -246,7 +247,7 @@ class PacingFixtureTest {
         int cut = dirty.indexOf("[orevault-debug] pacing minute=30 ");
         int lineStart = dirty.lastIndexOf('\n', cut) + 1;
         dirty = dirty.substring(0, lineStart)
-                + line(30, START_LOGGER, "resonance add team=" + TEAM + " added=1000 (1) resonance_pool=1000 (1)")
+                + line(30, START_LOGGER, "team grant team=" + TEAM + " added=1000 (1) resonance_pool=1000 (1) level_reached=0 was=0 points=0")
                 + dirty.substring(lineStart);
         Path log = temp.resolve("two.log");
         Files.writeString(log, dirty + clean, StandardCharsets.UTF_8);

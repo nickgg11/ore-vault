@@ -68,10 +68,12 @@ class TeamDumpTest {
                 + "now resonance_pool=0 level_reached=0 vault_generation=1", TeamDump.wiped(TEAM, before, before.withProgressWiped()));
     }
 
-    /** The fixed token {@code resonance add} lets the pacing log parser leave these out (Architect, #241 C2d). */
+    /** The token {@code team grant} lets the pacing parser reject a session a grant happened inside (#279). */
     @Test
-    void anAddSaysWhatWasAddedAndThePoolAfter() {
-        assertEquals("resonance add team=0000000b-0000-4000-8000-00000000000b added=12500 (12.5) resonance_pool=15300 (15.3)",
-                TeamDump.added(TEAM, 12_500L, 15_300L));
+    void aGrantSaysWhatWasAddedAndEveryLevelItPaid() {
+        TeamFields before = new TeamFields(15_300L, 1, 0, OptionalLong.empty());
+        TeamFields after = new TeamFields(415_300L, 3, 0, OptionalLong.empty());
+        assertEquals("team grant team=0000000b-0000-4000-8000-00000000000b added=400000 (400) resonance_pool=415300 (415.3) "
+                + "level_reached=3 was=1 points=10", TeamDump.granted(TEAM, 400_000L, before, after));
     }
 }

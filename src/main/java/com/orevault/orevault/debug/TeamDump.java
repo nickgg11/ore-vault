@@ -1,5 +1,6 @@
 package com.orevault.orevault.debug;
 
+import com.orevault.orevault.core.tree.SkillPoints;
 import com.orevault.orevault.data.TeamFields;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -56,9 +57,14 @@ record TeamDump(UUID team, Record record, TeamFields fields, String curveLevel) 
                 + after.vaultGeneration();
     }
 
-    /** The reply and log line of {@code /orevault team resonance add}; its fixed token lets the pacing parser skip it. */
-    static String added(UUID team, long added, long pool) {
-        return "resonance add team=" + team + " added=" + added + " (" + resonance(added) + ") resonance_pool=" + pool
-                + " (" + resonance(pool) + ")";
+    /**
+     * The reply and log line of {@code /orevault team grant} and {@code team level} (#279). Both put Resonance in the pool
+     * without a break, so both carry the one token {@code team grant}, and the pacing parser rejects a session that holds it.
+     */
+    static String granted(UUID team, long added, TeamFields before, TeamFields after) {
+        return "team grant team=" + team + " added=" + added + " (" + resonance(added) + ") resonance_pool="
+                + after.resonancePool() + " (" + resonance(after.resonancePool()) + ") level_reached=" + after.levelReached()
+                + " was=" + before.levelReached() + " points="
+                + SkillPoints.earned(after.levelReached() - before.levelReached());
     }
 }
