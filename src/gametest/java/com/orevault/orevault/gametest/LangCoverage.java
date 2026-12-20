@@ -3,6 +3,7 @@ package com.orevault.orevault.gametest;
 import com.electronwill.nightconfig.core.UnmodifiableConfig;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import com.orevault.orevault.mining.ResonanceAward;
 import com.orevault.orevault.OreVault;
 import com.orevault.orevault.core.key.DimensionTitleKeys;
 import com.orevault.orevault.core.signet.SignetTier;
@@ -65,6 +66,7 @@ final class LangCoverage {
         keys.add(ModCreativeTabs.TITLE_KEY);
         keys.addAll(SignetTier.everyTooltipKey());
         keys.addAll(VaultTravel.messageKeys());
+        keys.add(ResonanceAward.LEVEL_UP_KEY);
         keys.addAll(DensityCommand.messageKeys());
         keys.add(DimensionTitleKeys.TITLE);
         keys.addAll(ModSounds.subtitleKeys());
