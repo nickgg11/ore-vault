@@ -2,10 +2,10 @@
 # from the file, and a grant after the restart lands on the loaded data, not on a fresh default, and pays no level twice.
 
 run orevault team dump 0000000b-0000-4000-8000-00000000000b
-expect record=ok resonance_pool=265300 \(265\.3\) level_reached=2 vault_generation=0 disbanded_at=none curve_level=2$
+expect record=ok resonance_pool=315300 \(315\.3\) level_reached=2 vault_generation=0 disbanded_at=none curve_level=2$
 reject unreadable
 run orevault team grant 1000 0000000b-0000-4000-8000-00000000000b
-expect resonance_pool=266300 \(266\.3\) level_reached=2 was=2 points=0$
+expect resonance_pool=316300 \(316\.3\) level_reached=2 was=2 points=0$
 run orevault team dump 0000000b-0000-4000-8000-00000000000b
-expect record=ok resonance_pool=266300 \(266\.3\) level_reached=2 vault_generation=0 disbanded_at=none curve_level=2$
+expect record=ok resonance_pool=316300 \(316\.3\) level_reached=2 vault_generation=0 disbanded_at=none curve_level=2$
 nolog cannot be read

@@ -124,9 +124,9 @@ Get-CimInstance Win32_Process -Filter "Name='java.exe'" | Where-Object { $_.Comm
   Y=100 and air at Y=101. Run it with
   `-First tools/restart-check/vault-layout-first.txt -Second tools/restart-check/vault-layout-second.txt -Between tools/restart-check/vault-layout-between.ps1`.
 - `team-first.txt`, `team-second.txt`: team data across a restart (#241, ADR 0005 section 6). Lifetime 1 dumps team
-  `0000000b-0000-4000-8000-00000000000b` (`record=none`), grants 12500, 2800 and 250000 thousandths with
-  `/orevault team grant` (#279), and dumps `record=ok resonance_pool=265300 (265.3) level_reached=2`. Lifetime 2 dumps
-  the same line back, grants 1000 and expects 266300 at level 2 with no points paid, which shows a write after the
+  `0000000b-0000-4000-8000-00000000000b` (`record=none`), grants 12500, 2800 and 300000 thousandths with
+  `/orevault team grant` (#279), and dumps `record=ok resonance_pool=315300 (315.3) level_reached=2`. Lifetime 2 dumps
+  the same line back, grants 1000 and expects 316300 at level 2 with no points paid, which shows a write after the
   restart lands on the loaded data. The level assumes the default `[resonance]` config. No Vault, no `-Between`. Run it with
   `-First tools/restart-check/team-first.txt -Second tools/restart-check/team-second.txt`.
 

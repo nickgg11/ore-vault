@@ -24,15 +24,22 @@ import com.orevault.orevault.data.VaultTypeFile;
 import com.orevault.orevault.debug.DensityCommand;
 import com.orevault.orevault.mining.ResonanceOrbEntity;
 import com.orevault.orevault.ore.ClassifiedOres;
+import com.orevault.orevault.team.TeamHelper;
 import com.orevault.orevault.vault.VaultDimensions;
 import com.orevault.orevault.worldgen.VaultChunkGenerator;
+import dev.ftb.mods.ftbteams.api.TeamRank;
+import dev.ftb.mods.ftbteams.data.PartyTeam;
+import dev.ftb.mods.ftbteams.data.TeamManagerImpl;
 import java.io.IOException;
 import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.stream.Stream;
 import net.minecraft.commands.CommandSource;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.core.BlockPos;
@@ -459,6 +466,56 @@ final class DebugCommandTests {
                     run(dispatcher(helper), "orevault team level 30 " + team, source, helper));
             check(helper, "a disbanded team is unchanged", disbanded, OreVaultTeamData.read(server, team));
         });
+        helper.succeed();
+    }
+
+    /**
+     * #279: on a team of two a pickup is scaled and a grant is not, so {@code team level} still lands on the threshold
+     * (Reviewer).
+     */
+    static void teamGrantIsNotScaledByTeamSize(GameTestHelper helper) throws CommandSyntaxException {
+        MinecraftServer server = helper.getLevel().getServer();
+        UUID owner = UUID.randomUUID();
+        TeamManagerImpl manager = TeamManagerImpl.INSTANCE;
+        manager.playerLoggedIn(null, owner, "orevault-grant");
+        PartyTeam party = manager.createParty(owner, null, "orevault-grant-" + owner, "", null);
+        party.addMember(UUID.randomUUID(), TeamRank.MEMBER);
+        UUID team = party.getId();
+        check(helper, "team size", 2, TeamHelper.size(team));
+        CommandSourceStack source = source(helper, LevelBasedPermissionSet.OWNER);
+
+        withDebugCommands(() -> {
+            check(helper, "grant", 1, run(dispatcher(helper), "orevault team grant 1000 " + team, source, helper));
+            check(helper, "pool", 1_000L, OreVaultTeamData.read(server, team).resonancePool());
+            check(helper, "level", 1, run(dispatcher(helper), "orevault team level 5 " + team, source, helper));
+        });
+        check(helper, "pool on the threshold", LevelCurves.require().thresholdThousandths(5),
+                OreVaultTeamData.read(server, team).resonancePool());
+        check(helper, "level 5", 5, OreVaultTeamData.read(server, team).levelReached());
+        helper.succeed();
+    }
+
+    /** #279, §10: a file that cannot be read is refused and left as it is, with no copy made and no team started over it. */
+    static void teamGrantRefusesAnUnreadableFile(GameTestHelper helper) throws IOException {
+        MinecraftServer server = helper.getLevel().getServer();
+        UUID team = UUID.randomUUID();
+        byte[] garbage = {1, 2, 3, 4, 5, 6, 7, 8};
+        Path file = DataPaths.teamFile(server, team);
+        Files.createDirectories(file.getParent());
+        Files.write(file, garbage);
+        CommandSourceStack source = source(helper, LevelBasedPermissionSet.OWNER);
+
+        withDebugCommands(() -> {
+            check(helper, "grant", 0, run(dispatcher(helper), "orevault team grant 1000 " + team, source, helper));
+            check(helper, "level", 0, run(dispatcher(helper), "orevault team level 3 " + team, source, helper));
+        });
+        server.getDataStorage().saveAndJoin();
+        check(helper, "still unreadable", true, OreVaultTeamData.isUnreadable(server, team));
+        check(helper, "the bytes are untouched", true, Arrays.equals(garbage, Files.readAllBytes(file)));
+        try (Stream<Path> files = Files.list(file.getParent())) {
+            check(helper, "no copy", false,
+                    files.anyMatch(f -> f.getFileName().toString().startsWith(file.getFileName() + ".unreadable-")));
+        }
         helper.succeed();
     }
 

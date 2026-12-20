@@ -114,6 +114,8 @@ public final class GameTests {
     private static final ResourceKey<Consumer<GameTestHelper>> DEBUG_TEAM_DUMP = function("debug/team_dump_and_grant");
     private static final ResourceKey<Consumer<GameTestHelper>> DEBUG_TEAM_WIPE = function("debug/team_wipe_resets_progress_and_keeps_the_vault");
     private static final ResourceKey<Consumer<GameTestHelper>> DEBUG_TEAM_GRANT = function("debug/team_grant_pays_every_level");
+    private static final ResourceKey<Consumer<GameTestHelper>> DEBUG_GRANT_PARTY = function("debug/team_grant_is_not_scaled");
+    private static final ResourceKey<Consumer<GameTestHelper>> DEBUG_GRANT_UNREADABLE = function("debug/team_grant_refuses_an_unreadable_file");
     private static final ResourceKey<Consumer<GameTestHelper>> LIFE_LOGIN = function("vault/login_creates_no_vault");
     private static final ResourceKey<Consumer<GameTestHelper>> LIFE_TICKS = function("vault/created_after_the_first_tick_ticks");
     private static final ResourceKey<Consumer<GameTestHelper>> LIFE_IDEMPOTENT = function("vault/find_or_create_is_idempotent");
@@ -282,6 +284,8 @@ public final class GameTests {
             registry.register(DEBUG_TEAM_DUMP, DebugCommandTests::teamDumpAndGrant);
             registry.register(DEBUG_TEAM_WIPE, DebugCommandTests::teamWipeResetsProgressAndKeepsTheVault);
             registry.register(DEBUG_TEAM_GRANT, DebugCommandTests::teamGrantPaysEveryLevelAndLevelStopsOnTheThreshold);
+            registry.register(DEBUG_GRANT_PARTY, unchecked(DebugCommandTests::teamGrantIsNotScaledByTeamSize));
+            registry.register(DEBUG_GRANT_UNREADABLE, unchecked(DebugCommandTests::teamGrantRefusesAnUnreadableFile));
             registry.register(LIFE_LOGIN, VaultLifecycleTests::aLoginCreatesNoVault);
             registry.register(LIFE_TICKS, VaultLifecycleTests::aVaultCreatedAfterTheFirstTickTicks);
             registry.register(LIFE_IDEMPOTENT, VaultLifecycleTests::findOrCreateIsIdempotentAndWritesOnlyTheTypeFile);
@@ -364,8 +368,8 @@ public final class GameTests {
                 FROZEN_IDS, ORE_CLASSES, ORE_FEATURES, ORE_NO_ENTRY, ORE_TWO_RUNS, ORE_PUBLISHED, DEBUG_DENSITY_REFUSES,
                 DEBUG_DENSITY_PLAN, TEAM_DATA_RESONANCE, DEBUG_TEAM_DUMP, ORB_PAYS_NOTHING, ORB_ROUND_TRIP, ORB_ZERO,
                 ORB_DAMAGE, ORB_TYPE, DEBUG_ORB_SPAWN, DROP_HAND, DROP_XP, DROP_MACHINE, DROP_NON_MEMBER, DROP_CANCELLED,
-                DROP_XP_HELPER, DEBUG_TEAM_WIPE, DEBUG_TEAM_GRANT, DROP_PACING,
-                LEVEL_UP)) {
+                DROP_XP_HELPER, DEBUG_TEAM_WIPE, DEBUG_TEAM_GRANT, DEBUG_GRANT_PARTY,
+                DEBUG_GRANT_UNREADABLE, DROP_PACING, LEVEL_UP)) {
             event.registerTest(test.identifier(), new FunctionGameTestInstance(test, data(environment, false)));
         }
         for (ResourceKey<Consumer<GameTestHelper>> test : List.of(ORB_NON_MEMBER, ORB_MEMBER, ORB_MERGE)) {

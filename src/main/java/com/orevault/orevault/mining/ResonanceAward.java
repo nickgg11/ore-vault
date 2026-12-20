@@ -97,7 +97,7 @@ public final class ResonanceAward {
      * anything up.
      *
      * @param pooledThousandths what enters the pool, never negative
-     * @return what entered the pool: the amount, or 0 for a disbanded team
+     * @return the amount paid, or 0 for a disbanded team; the pool itself stops at the top of a long
      */
     public static long pay(MinecraftServer server, UUID team, long pooledThousandths) {
         if (pooledThousandths == 0L || OreVaultTeamData.read(server, team).disbandedAt().isPresent()) {
