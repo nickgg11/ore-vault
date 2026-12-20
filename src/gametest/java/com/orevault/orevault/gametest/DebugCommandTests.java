@@ -6,6 +6,7 @@ import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import com.mojang.brigadier.tree.CommandNode;
 import com.orevault.orevault.OreVault;
 import com.orevault.orevault.config.OreVaultServerConfig;
+import com.orevault.orevault.core.curve.LevelCurve;
 import com.orevault.orevault.core.gen.Band;
 import com.orevault.orevault.core.gen.ChunkPlan;
 import com.orevault.orevault.core.gen.DensityTally;
@@ -16,6 +17,7 @@ import com.orevault.orevault.core.gen.VeinExtent;
 import com.orevault.orevault.core.ore.OreTable;
 import com.orevault.orevault.data.DataPaths;
 import com.orevault.orevault.data.GenSnapshots;
+import com.orevault.orevault.data.LevelCurves;
 import com.orevault.orevault.data.OreVaultTeamData;
 import com.orevault.orevault.data.TeamFields;
 import com.orevault.orevault.data.VaultTypeFile;
@@ -355,10 +357,10 @@ final class DebugCommandTests {
     }
 
     /**
-     * S44's dump and the interim add (#241), as the restart check runs them: a dump of a team with no file says so and
-     * leaves it with none (S18); an add creates the record, and the dump then shows the sum in both units.
+     * S44's dump (#241) and grant (#279), as the restart check runs them: a dump of a team with no file says so and leaves
+     * it with none (S18); a grant creates the record, and the dump then shows the sum in both units.
      */
-    static void teamDumpAndResonanceAdd(GameTestHelper helper) {
+    static void teamDumpAndGrant(GameTestHelper helper) {
         MinecraftServer server = helper.getLevel().getServer();
         UUID team = UUID.randomUUID();
         List<String> lines = new ArrayList<>();
@@ -369,8 +371,8 @@ final class DebugCommandTests {
             check(helper, "no record after a dump", false, OreVaultTeamData.hasRecord(server, team));
             server.getDataStorage().saveAndJoin();
             check(helper, "no file after a dump", false, Files.exists(DataPaths.teamFile(server, team)));
-            check(helper, "add", 1, run(dispatcher(helper), "orevault team resonance add " + team + " 12500", source, helper));
-            check(helper, "add", 1, run(dispatcher(helper), "orevault team resonance add " + team + " 2800", source, helper));
+            check(helper, "grant", 1, run(dispatcher(helper), "orevault team grant 12500 " + team, source, helper));
+            check(helper, "grant", 1, run(dispatcher(helper), "orevault team grant 2800 " + team, source, helper));
             check(helper, "dump", 1, run(dispatcher(helper), "orevault team dump " + team, source, helper));
         });
 
@@ -378,8 +380,8 @@ final class DebugCommandTests {
         check(helper, "printed", List.of(
                 tag + "team " + team + " record=none resonance_pool=0 (0) level_reached=0 vault_generation=0 disbanded_at=none"
                         + " curve_level=0",
-                tag + "resonance add team=" + team + " added=12500 (12.5) resonance_pool=12500 (12.5)",
-                tag + "resonance add team=" + team + " added=2800 (2.8) resonance_pool=15300 (15.3)",
+                tag + "team grant team=" + team + " added=12500 (12.5) resonance_pool=12500 (12.5) level_reached=0 was=0 points=0",
+                tag + "team grant team=" + team + " added=2800 (2.8) resonance_pool=15300 (15.3) level_reached=0 was=0 points=0",
                 tag + "team " + team + " record=ok resonance_pool=15300 (15.3) level_reached=0 vault_generation=0 disbanded_at=none"
                         + " curve_level=0"),
                 lines);
@@ -399,7 +401,7 @@ final class DebugCommandTests {
         withDebugCommands(() -> {
             check(helper, "wipe with no file", 0, run(dispatcher(helper), "orevault team wipe " + team, source, helper));
             check(helper, "no record after a refused wipe", false, OreVaultTeamData.hasRecord(server, team));
-            run(dispatcher(helper), "orevault team resonance add " + team + " 15300", source, helper);
+            run(dispatcher(helper), "orevault team grant 15300 " + team, source, helper);
             check(helper, "wipe", 1, run(dispatcher(helper), "orevault team wipe " + team, source, helper));
             check(helper, "dump", 1, run(dispatcher(helper), "orevault team dump " + team, source, helper));
         });
@@ -410,12 +412,53 @@ final class DebugCommandTests {
         String tag = "[orevault-debug] ";
         check(helper, "printed", List.of(
                 tag + "wipe refused team=" + team + ": it has no data, so there is nothing to wipe",
-                tag + "resonance add team=" + team + " added=15300 (15.3) resonance_pool=15300 (15.3)",
+                tag + "team grant team=" + team + " added=15300 (15.3) resonance_pool=15300 (15.3) level_reached=0 was=0 points=0",
                 tag + "team wipe team=" + team + " was resonance_pool=15300 (15.3) level_reached=0; now resonance_pool=0 "
                         + "level_reached=0 vault_generation=0",
                 tag + "team " + team + " record=ok resonance_pool=0 (0) level_reached=0 vault_generation=0 disbanded_at=none"
                         + " curve_level=0"),
                 lines);
+        helper.succeed();
+    }
+
+    /**
+     * #279: a grant pays every level it crosses, as a pickup does, and is not scaled; {@code team level} lands the pool
+     * exactly on the threshold, and refuses a level the team already has; a disbanded team is refused both and unchanged.
+     */
+    static void teamGrantPaysEveryLevelAndLevelStopsOnTheThreshold(GameTestHelper helper) {
+        MinecraftServer server = helper.getLevel().getServer();
+        LevelCurve curve = LevelCurves.require();
+        UUID team = UUID.randomUUID();
+        long toThree = curve.thresholdThousandths(3) + 500L;
+        List<String> lines = new ArrayList<>();
+        CommandSourceStack source = source(helper, LevelBasedPermissionSet.OWNER).withSource(recordingTo(lines));
+
+        withDebugCommands(() -> {
+            check(helper, "grant", 1, run(dispatcher(helper), "orevault team grant " + toThree + " " + team, source, helper));
+            check(helper, "pool after the grant", toThree, OreVaultTeamData.read(server, team).resonancePool());
+            check(helper, "level after the grant", 3, OreVaultTeamData.read(server, team).levelReached());
+            check(helper, "the points it paid", true, lines.getLast().endsWith(" level_reached=3 was=0 points=15"));
+
+            check(helper, "level 26", 1, run(dispatcher(helper), "orevault team level 26 " + team, source, helper));
+            TeamFields at26 = OreVaultTeamData.read(server, team);
+            check(helper, "pool on the threshold", curve.thresholdThousandths(26), at26.resonancePool());
+            check(helper, "level 26 reached", 26, at26.levelReached());
+            check(helper, "the points to 26", true, lines.getLast().endsWith(" level_reached=26 was=3 points=115"));
+
+            check(helper, "level 26 again", 0, run(dispatcher(helper), "orevault team level 26 " + team, source, helper));
+            check(helper, "a lower level", 0, run(dispatcher(helper), "orevault team level 2 " + team, source, helper));
+            check(helper, "why", "[orevault-debug] grant refused team=" + team
+                    + ": it is at level 26; only team wipe takes a level back", lines.getLast());
+            check(helper, "unchanged by a refusal", at26, OreVaultTeamData.read(server, team));
+
+            OreVaultTeamData.forWrite(server, team).markDisbanded(1L);
+            TeamFields disbanded = OreVaultTeamData.read(server, team);
+            check(helper, "grant to a disbanded team", 0,
+                    run(dispatcher(helper), "orevault team grant 1000 " + team, source, helper));
+            check(helper, "level for a disbanded team", 0,
+                    run(dispatcher(helper), "orevault team level 30 " + team, source, helper));
+            check(helper, "a disbanded team is unchanged", disbanded, OreVaultTeamData.read(server, team));
+        });
         helper.succeed();
     }
 

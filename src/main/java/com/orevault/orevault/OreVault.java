@@ -86,7 +86,8 @@ public final class OreVault {
     private static void registerCommands(RegisterCommandsEvent event) {
         LiteralArgumentBuilder<CommandSourceStack> root = Commands.literal(MOD_ID);
         DebugCommands.attach(root, OreVaultServerConfig::enableDebugCommands,
-                (level, pos, team, thousandths) -> ResonanceOrbEntity.spawn(level, pos, team, thousandths).isPresent());
+                (level, pos, team, thousandths) -> ResonanceOrbEntity.spawn(level, pos, team, thousandths).isPresent(),
+                ResonanceAward::pay);
         event.getDispatcher().register(root);
     }
 

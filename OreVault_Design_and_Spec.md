@@ -505,7 +505,7 @@ The third check shares its input with the curve, 7,200 × the density, so it cat
 
 Nick was told these figures on 2026-11-25. The rig needs a spare pick for a long session: Unbreaking III gives a diamond pickaxe about 6,244 blocks (1,561 durability × 4), about 52 minutes at 7,200 an hour.
 
-**Skill point award:** When the team's cumulative Resonance crosses the threshold for the next level, the team automatically receives `pointsPerLevel` skill points. A gain that crosses several thresholds at once pays every level it crosses. Points are derived, five a level less the visible nodes owned (§4.4), so the award is the rise in `level_reached` (§11), which the one pickup path raises to the curve's level for the pool and never lowers. Every online member gets one line naming the level reached, the points it brought and where to spend them, "Level 3: 15 skill points. Open the Tome of the Deep Seam.", as an overlay message until the Tome shell turns it into a vanilla toast (E7-S6). The Resonance pool is not reset — it continues accumulating past each threshold. The debug `resonance add` raises the pool only; E5-S8's grant pays the levels it crosses.
+**Skill point award:** When the team's cumulative Resonance crosses the threshold for the next level, the team automatically receives `pointsPerLevel` skill points. A gain that crosses several thresholds at once pays every level it crosses. Points are derived, five a level less the visible nodes owned (§4.4), so the award is the rise in `level_reached` (§11), which the one pickup path raises to the curve's level for the pool and never lowers. Every online member gets one line naming the level reached, the points it brought and where to spend them, "Level 3: 15 skill points. Open the Tome of the Deep Seam.", as an overlay message until the Tome shell turns it into a vanilla toast (E7-S6). The Resonance pool is not reset — it continues accumulating past each threshold. The debug `team grant` (§10) goes through the same path, so the levels it crosses pay too.
 
 ### 4.4 Spending Skill Points
 
@@ -2732,11 +2732,18 @@ put in the pool after team scaling. The session opens with a `pacing start` line
 pool, and closes with the last part minute, if any of it passed, then a `pacing stop` line with the totals
 and the reason (`command`, `logout`, `server_stop`, or `team_change` when the player leaves the session's team).
 `curve_level` is always known in these lines, since the curve is published at server start before any command runs. E5-S9's parser (#280) is run from the repository root as `java tools/pacing/PacingLog.java run/logs/latest.log [--expect-ore <n>]`. It reads only the mod's own lines, never a client's `[CHAT]` copy, pools every finished session, and judges ore an hour against ±20% of 219.2 or of the named layer's figure. It exits 0 inside the band, 1 outside it, and 2 when nothing can be judged. It rejects, and leaves out of the pool,
-a session with a `resonance add`, `team wipe` or `orb spawn` line inside it, since each puts Resonance in the pool or
-takes it out without a break; a refused wipe logs `wipe refused` and changes nothing. `/orevault team wipe <team>` returns the
+a session with a `team grant`, `team wipe` or `orb spawn` line inside it, since each puts Resonance in the pool or
+takes it out without a break; a refused wipe or grant logs `wipe refused` or `grant refused` and changes nothing. `/orevault team wipe <team>` returns the
 pool and `level_reached` to 0 and keeps every Vault and lifecycle field (§11 SavedData Pattern); it refuses a
 team with no data or an unreadable file. `/orevault team dump <team>` ends with the curve's level for the
 pool, `curve_level`, derived and never stored, or `?` before the curve is published.
+
+To reach a ring without mining to it, `/orevault team grant <thousandths> [team]` puts that amount in the pool, not scaled
+by team size, through the same path as a pickup, so every level it crosses pays and the members see the level-up line
+(§4.3). `/orevault team level <level> [team]`, 1 to 30, grants what the pool is missing to stand exactly on that level's
+threshold; it goes up only, and refuses a level the team already has, since only the wipe takes a level back. Without a
+team, the caller's own is meant. Both refuse a disbanded team and an unreadable file, and both log `team grant`. Neither is
+used in a pacing session (E5-S8, #279).
 
 **When a change takes effect.** The config screen is reachable in game from Escape → Mods → Ore Vault
 → Config, and NeoForge only offers a `SERVER` config there in a singleplayer world that is not
@@ -3170,6 +3177,7 @@ Use this to track progress. Tick a line only when the work has merged and been s
 - [ ] Vein index consumers: completion detection, Twin Veins registration, player-placed ore never indexed (§11 Vein Index) — E9-S4 (#308), E9-S36b (#344)
 - [ ] Refund (§4.4): connectivity rule, 3 XP levels a node, 12 a pact, 30 a keystone, outside the Vault only, team told; free undo window; free for 10 minutes after a reset (`free_respec_until`), at most once per 24 hours of server time (`free_respec_opened_at`) — E8a-S6 (#230), E8-S10 (#303), E11-S3 (#284)
 - [ ] Pacing tools: `/orevault pacing start|stop`, a per-minute readout of blocks, ore by rarity and pooled Resonance written to `latest.log` and held in memory only; `/orevault team wipe`; `/orevault team dump` ending with the curve's level (§10) — E5-S5 (#275); built, and ticked once a real `pacing minute=` line is seen in `latest.log`
+- [x] Debug grant and set-level: `/orevault team grant <thousandths> [team]` and `/orevault team level <level> [team]`, through `ResonanceAward.pay`, the part of the one path into the pool that a pickup shares, unscaled, up only, logged as `team grant` (§10) — E5-S8 (#279)
 - [x] Pacing log parser `tools/pacing/PacingLog.java` and the curve arithmetic check (§4.3), `PacingFixtureTest` with its fixtures in `tools/pacing/fixtures/` — E5-S9 (#280); the timed session and the ledger are under Release
 - [ ] On-screen Resonance bar while mining, on by default, turned off by the client config `hud.show_resonance_bar` (§8, §10) — E5-S11 (#281) preview, E5-S13 (#288)
 

@@ -3,8 +3,12 @@ package com.orevault.orevault.debug;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.mojang.brigadier.context.CommandContext;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
+import com.mojang.brigadier.arguments.IntegerArgumentType;
 import com.mojang.brigadier.arguments.LongArgumentType;
+import com.orevault.orevault.core.curve.LevelCurve;
+import com.orevault.orevault.core.curve.TeamLevel;
 import com.orevault.orevault.core.gen.VaultVariant;
+import com.orevault.orevault.core.tree.TreeConstants;
 import com.orevault.orevault.data.LevelCurves;
 import com.orevault.orevault.data.OreVaultTeamData;
 import com.orevault.orevault.data.TeamFields;
@@ -42,9 +46,9 @@ import org.slf4j.LoggerFactory;
  * <p>The guard sits on each subcommand, never the root: {@code reset vote} and {@code archive} live under the same
  * root and must work with this flag off (#205, amended 2026-10-27). The operator check and the flag answer different
  * questions, so both apply. {@code team} carries the guard on its own node because every subcommand S44 puts under it
- * (dump, wipe, grant) is debug, and {@code pacing} carries it for the per-minute readout (#275); a player-facing {@code team} subcommand would move the guard to the leaves. The flag
+ * (dump, wipe, grant, level) is debug, and {@code pacing} carries it for the per-minute readout (#275); a player-facing {@code team} subcommand would move the guard to the leaves. The flag
  * arrives as a supplier because {@code debug} may not import {@code config} (ADR 0001); the root package hands it over,
- * and hands over the orb spawn the same way, because {@code debug} may not import {@code mining} either.
+ * and hands over the orb spawn and the award the same way, because {@code debug} may not import {@code mining} either.
  */
 public final class DebugCommands {
     private static final Logger LOG = LoggerFactory.getLogger(DebugCommands.class);
@@ -59,7 +63,14 @@ public final class DebugCommands {
         boolean spawn(ServerLevel level, Vec3 pos, UUID team, long valueThousandths);
     }
 
-    public static void attach(LiteralArgumentBuilder<CommandSourceStack> root, BooleanSupplier enabled, OrbSpawner orbs) {
+    /** {@code ResonanceAward#pay}, handed over by the root package; returns what entered the pool. */
+    @FunctionalInterface
+    public interface TeamPayer {
+        long pay(MinecraftServer server, UUID team, long pooledThousandths);
+    }
+
+    public static void attach(LiteralArgumentBuilder<CommandSourceStack> root, BooleanSupplier enabled, OrbSpawner orbs,
+            TeamPayer payer) {
         Predicate<CommandSourceStack> allowed = Commands.<CommandSourceStack>hasPermission(Commands.LEVEL_GAMEMASTERS)
                 .and(source -> enabled.getAsBoolean());
         root.then(Commands.literal("diag").requires(allowed)
@@ -84,13 +95,24 @@ public final class DebugCommands {
                 .then(Commands.literal("wipe")
                         .then(Commands.argument("team", UuidArgument.uuid())
                                 .executes(context -> wipeTeam(context.getSource(), UuidArgument.getUuid(context, "team")))))
-                .then(Commands.literal("resonance")
-                        .then(Commands.literal("add")
+                .then(Commands.literal("grant")
+                        .then(Commands.argument("thousandths", LongArgumentType.longArg(1L))
+                                .executes(context -> grant(context.getSource(), payer,
+                                        TeamHelper.teamId(context.getSource().getPlayerOrException()),
+                                        LongArgumentType.getLong(context, "thousandths")))
                                 .then(Commands.argument("team", UuidArgument.uuid())
-                                        .then(Commands.argument("thousandths", LongArgumentType.longArg(0L))
-                                                .executes(context -> addResonance(context.getSource(),
-                                                        UuidArgument.getUuid(context, "team"),
-                                                        LongArgumentType.getLong(context, "thousandths"))))))));
+                                        .executes(context -> grant(context.getSource(), payer,
+                                                UuidArgument.getUuid(context, "team"),
+                                                LongArgumentType.getLong(context, "thousandths"))))))
+                .then(Commands.literal("level")
+                        .then(Commands.argument("level", IntegerArgumentType.integer(1, TreeConstants.LEVEL_CAP))
+                                .executes(context -> grantToLevel(context.getSource(), payer,
+                                        TeamHelper.teamId(context.getSource().getPlayerOrException()),
+                                        IntegerArgumentType.getInteger(context, "level")))
+                                .then(Commands.argument("team", UuidArgument.uuid())
+                                        .executes(context -> grantToLevel(context.getSource(), payer,
+                                                UuidArgument.getUuid(context, "team"),
+                                                IntegerArgumentType.getInteger(context, "level")))))));
         root.then(Commands.literal("pacing").requires(allowed)
                 .then(Commands.literal("start")
                         .executes(context -> startPacing(context.getSource(), context.getSource().getPlayerOrException()))
@@ -196,19 +218,45 @@ public final class DebugCommands {
     }
 
     /**
-     * Interim, for the restart check (#241): adds raw thousandths to a team's pool through the seam the award path will
-     * call, {@link OreVaultTeamData#addResonance} (#264). It only raises the pool and never touches {@code level_reached}, so no stored
-     * field is lowered (§11). E5-S8's (#279) {@code grant} replaces it once the award exists, because a grant must pay every
-     * level it crosses. The line carries the fixed token {@code resonance add} so the pacing parser leaves it out.
-     *
-     * <p>If the team file cannot be read and cannot be copied aside, {@code forWrite} hands back data that is never saved
-     * (ADR 0005 section 2), so the reply shows a pool that is lost at the next start. The dump's {@code record=unreadable}
-     * is how a session sees that state; the restart lists reject it.
+     * S44's grant (#279), so a tree session need not mine to its ring: the amount goes into the pool as it stands, not
+     * scaled by team size, through the award a pickup takes, so every level it crosses pays and the members are told. A
+     * disbanded team and a team whose file cannot be read are refused: the award pays the first nothing, and a debug command
+     * must not be the write that sets the second's file aside. The line carries the token {@code team grant}, so the pacing
+     * parser rejects a session it happened inside.
      */
-    private static int addResonance(CommandSourceStack source, UUID teamId, long thousandths) {
-        long pool = OreVaultTeamData.forWrite(source.getServer(), teamId).addResonance(thousandths);
-        print(source, TeamDump.added(teamId, thousandths, pool));
+    private static int grant(CommandSourceStack source, TeamPayer payer, UUID teamId, long thousandths) {
+        MinecraftServer server = source.getServer();
+        TeamFields before = OreVaultTeamData.read(server, teamId);
+        if (OreVaultTeamData.isUnreadable(server, teamId)) {
+            return refuseGrant(source, teamId, "its file cannot be read");
+        }
+        if (before.disbandedAt().isPresent()) {
+            return refuseGrant(source, teamId, "it is disbanded");
+        }
+        long added = payer.pay(server, teamId, thousandths);
+        print(source, TeamDump.granted(teamId, added, before, OreVaultTeamData.read(server, teamId)));
         return 1;
+    }
+
+    /**
+     * Grants what is missing to stand exactly on a level's threshold (#279). Up only: no command but the wipe lowers
+     * {@code level_reached} (§11), so a team already there is refused and told to wipe first.
+     */
+    private static int grantToLevel(CommandSourceStack source, TeamPayer payer, UUID teamId, int level) {
+        LevelCurve curve = LevelCurves.require();
+        TeamFields fields = OreVaultTeamData.read(source.getServer(), teamId);
+        int current = TeamLevel.effective(curve.levelFor(fields.resonancePool()), fields.levelReached());
+        if (current >= level) {
+            return refuseGrant(source, teamId, "it is at level " + current + "; only team wipe takes a level back");
+        }
+        return grant(source, payer, teamId, curve.thresholdThousandths(level) - fields.resonancePool());
+    }
+
+    /** Worded without the token "team grant": nothing changed, so the pacing parser must not reject on it. */
+    private static int refuseGrant(CommandSourceStack source, UUID teamId, String why) {
+        source.sendFailure(Component.literal(TAG + "grant refused team=" + teamId + ": " + why));
+        LOG.info("{}grant refused team={}: {}", TAG, teamId, why);
+        return 0;
     }
 
     /**
